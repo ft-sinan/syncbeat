@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ARTIST_BY_ID, GENRES, GENRE_BY_ID } from "@/lib/data";
+import { GENRES, GENRE_BY_ID } from "@/lib/data";
 import { getEngine } from "@/lib/audio";
+import { getLocalPlayer } from "@/lib/localPlayer";
 import { affinity, dominantGenre, matchReason, type Taste } from "@/lib/taste";
 import type { Artist, GenreId } from "@/lib/types";
 import { ArtistCard } from "./ArtistCard";
 import {
   IconChart,
   IconDisc,
+  IconFolder,
   IconHeart,
   IconMute,
   IconPause,
@@ -20,8 +22,11 @@ import {
   IconX,
 } from "./Icons";
 
+export type DeckSource = "catalog" | "local";
+
 interface Props {
   queue: string[];
+  artists: Record<string, Artist>;
   taste: Taste;
   savedArtists: Artist[];
   filter: GenreId | "all";
@@ -35,8 +40,10 @@ interface Props {
   onPlayToggle: (artist: Artist) => void;
   autoplay: boolean;
   onToggleAutoplay: () => void;
-  audioReady: boolean;
-  paused: boolean;
+  source: DeckSource;
+  onSourceChange: (source: DeckSource) => void;
+  libraryCount: number;
+  onOpenLibrary: () => void;
   banner: { title: string; note: string } | null;
   onClearBanner: () => void;
   onResetDeck: () => void;
@@ -50,6 +57,7 @@ const THRESHOLD = 104;
 export function DiscoverView(props: Props) {
   const {
     queue,
+    artists,
     taste,
     savedArtists,
     filter,
@@ -63,8 +71,10 @@ export function DiscoverView(props: Props) {
     onPlayToggle,
     autoplay,
     onToggleAutoplay,
-    audioReady,
-    paused,
+    source,
+    onSourceChange,
+    libraryCount,
+    onOpenLibrary,
     banner,
     onClearBanner,
     onResetDeck,
@@ -73,8 +83,8 @@ export function DiscoverView(props: Props) {
     onOpenRecap,
   } = props;
 
-  const top = queue[0] ? ARTIST_BY_ID[queue[0]] : undefined;
-  const behind = queue[1] ? ARTIST_BY_ID[queue[1]] : undefined;
+  const top = queue[0] ? artists[queue[0]] : undefined;
+  const behind = queue[1] ? artists[queue[1]] : undefined;
 
   const [drag, setDrag] = useState({ x: 0, y: 0, active: false });
   const [fly, setFly] = useState<"save" | "skip" | null>(null);
@@ -82,20 +92,12 @@ export function DiscoverView(props: Props) {
   const busy = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
-  // Auto-preview whatever card is on top once the browser has allowed audio.
-  // If the deck empties, make sure nothing keeps playing underneath.
-  useEffect(() => {
-    if (!top) {
-      getEngine().stop();
-      return;
-    }
-    if (!autoplay || !audioReady || paused) return;
-    void getEngine().play(top.id, top.sound);
-  }, [top?.id, autoplay, audioReady, paused]);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   const commit = (verdict: "save" | "skip") => {
     if (busy.current || !top) return;
@@ -103,6 +105,7 @@ export function DiscoverView(props: Props) {
     setFly(verdict);
     setDrag({ x: verdict === "save" ? THRESHOLD : -THRESHOLD, y: 0, active: false });
     getEngine().stop();
+    getLocalPlayer().stop();
     onDismissCoach();
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -146,9 +149,7 @@ export function DiscoverView(props: Props) {
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!start.current) return;
-    const x = e.clientX - start.current.x;
-    const y = e.clientY - start.current.y;
-    setDrag({ x, y, active: true });
+    setDrag({ x: e.clientX - start.current.x, y: e.clientY - start.current.y, active: true });
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -162,21 +163,36 @@ export function DiscoverView(props: Props) {
 
   const dominant = dominantGenre(taste);
   const match = top ? affinity(top, taste) : 0;
-  const reason = top ? matchReason(top, taste, savedArtists) : "";
+  const reason = top
+    ? top.isLocal
+      ? "From your device · plays offline"
+      : matchReason(top, taste, savedArtists)
+    : "";
+
+  const localMode = source === "local";
+  const nothingImported = localMode && libraryCount === 0;
 
   return (
     <section className="view view--discover">
       <header className="view-head">
         <div>
           <span className="eyebrow">
-            <IconRadio size={13} /> For you <span className="sep">·</span>{" "}
-            {dominant ? `${GENRE_BY_ID[dominant].label} lean` : "still listening"}
+            <IconRadio size={13} /> {localMode ? "Your library" : "For you"} <span className="sep">·</span>{" "}
+            {localMode
+              ? `${libraryCount} song${libraryCount === 1 ? "" : "s"} on device`
+              : dominant
+                ? `${GENRE_BY_ID[dominant].label} lean`
+                : "still listening"}
           </span>
-          <h1 className="view-title">Today&rsquo;s seed</h1>
+          <h1 className="view-title">{localMode ? "Your own rotation" : "Today’s seed"}</h1>
           <p className="view-sub">
-            {seenCount} of {total} heard
-            <span className="sep">·</span>
-            {queue.length > 0 ? `${queue.length} queued` : "deck finished"}
+            {localMode ? `${queue.length} queued` : `${seenCount} of ${total} heard`}
+            {!localMode && (
+              <>
+                <span className="sep">·</span>
+                {queue.length > 0 ? `${queue.length} queued` : "deck finished"}
+              </>
+            )}
           </p>
         </div>
         <div className="head-actions">
@@ -195,6 +211,26 @@ export function DiscoverView(props: Props) {
           </button>
         </div>
       </header>
+
+      <div className="source-switch" role="group" aria-label="Choose the deck source">
+        <button
+          type="button"
+          className={`source-option ${!localMode ? "is-active" : ""}`}
+          onClick={() => onSourceChange("catalog")}
+          aria-pressed={!localMode}
+        >
+          <IconSparkle size={13} /> Long tail
+        </button>
+        <button
+          type="button"
+          className={`source-option ${localMode ? "is-active" : ""}`}
+          onClick={() => onSourceChange("local")}
+          aria-pressed={localMode}
+        >
+          <IconFolder size={13} /> My library
+          {libraryCount > 0 && <em>{libraryCount}</em>}
+        </button>
+      </div>
 
       <div className="filter-row" role="tablist" aria-label="Filter the deck by genre">
         <button
@@ -324,14 +360,37 @@ export function DiscoverView(props: Props) {
             {coachVisible && (
               <div className="coach">
                 <IconSparkle size={14} />
-                <span>Swipe right to plant an artist in your Finds. Left passes.</span>
+                <span>
+                  {localMode
+                    ? "Swipe right to keep a song in Finds. Files never leave this device."
+                    : "Swipe right to plant an artist in your Finds. Left passes."}
+                </span>
                 <button type="button" onClick={onDismissCoach}>
                   Got it
                 </button>
               </div>
             )}
           </>
-        ) : filter !== "all" ? (
+        ) : nothingImported ? (
+          <div className="deck-empty">
+            <div className="deck-empty-art">
+              <IconFolder size={34} />
+            </div>
+            <h2>Nothing on this device yet</h2>
+            <p>
+              Add songs from your device and they become deck cards — stored in the browser, playable with the
+              network off, and never uploaded anywhere.
+            </p>
+            <div className="deck-empty-actions">
+              <button type="button" className="primary-btn" onClick={onOpenLibrary}>
+                <IconFolder size={16} /> Add songs
+              </button>
+              <button type="button" className="ghost-btn" onClick={() => onSourceChange("catalog")}>
+                <IconSparkle size={15} /> Back to the long tail
+              </button>
+            </div>
+          </div>
+        ) : filter !== "all" && !localMode ? (
           <div className="deck-empty">
             <div className="deck-empty-art">
               <IconDisc size={38} />
@@ -355,18 +414,25 @@ export function DiscoverView(props: Props) {
             <div className="deck-empty-art">
               <IconDisc size={38} />
             </div>
-            <h2>That&rsquo;s the whole catalog</h2>
+            <h2>{localMode ? "You have been through your library" : "That’s the whole catalog"}</h2>
             <p>
-              You have heard all {total} artists in this build. Your Finds and your taste profile are saved — reset
-              the deck to run it again with what SyncBeat now knows about you.
+              {localMode
+                ? "Every song on this device has had a swipe. Add more files, or reset the deck to run through them again."
+                : `You have heard all ${total} artists in this build. Your Finds and your taste profile are saved — reset the deck to run it again with what SyncBeat now knows about you.`}
             </p>
             <div className="deck-empty-actions">
               <button type="button" className="primary-btn" onClick={onResetDeck}>
                 <IconUndo size={16} /> Reset deck
               </button>
-              <button type="button" className="ghost-btn" onClick={onOpenRecap}>
-                <IconChart size={15} /> Open recap
-              </button>
+              {localMode ? (
+                <button type="button" className="ghost-btn" onClick={onOpenLibrary}>
+                  <IconFolder size={15} /> Manage library
+                </button>
+              ) : (
+                <button type="button" className="ghost-btn" onClick={onOpenRecap}>
+                  <IconChart size={15} /> Open recap
+                </button>
+              )}
             </div>
           </div>
         )}

@@ -31,6 +31,10 @@ export interface GenreWeight {
 
 export interface Artist {
   id: string;
+  /** Set when this deck entry is a song from the user's device. */
+  isLocal?: boolean;
+  /** Key into the IndexedDB track store for local entries. */
+  localId?: string;
   name: string;
   city: string;
   country: string;

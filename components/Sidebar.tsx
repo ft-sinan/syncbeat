@@ -1,12 +1,13 @@
 import { TastePanel } from "./TastePanel";
-import { IconChart, IconDisc, IconHeart, IconLayers, IconUsers } from "./Icons";
+import { IconChart, IconDisc, IconFolder, IconHeart, IconLayers, IconUsers } from "./Icons";
 import type { Taste } from "@/lib/taste";
 
-export type Tab = "discover" | "finds" | "drops" | "room";
+export type Tab = "discover" | "finds" | "library" | "drops" | "room";
 
 const NAV: { id: Tab; label: string; icon: typeof IconDisc }[] = [
   { id: "discover", label: "Discover", icon: IconDisc },
   { id: "finds", label: "Finds", icon: IconHeart },
+  { id: "library", label: "Library", icon: IconFolder },
   { id: "drops", label: "Drops", icon: IconLayers },
   { id: "room", label: "Room", icon: IconUsers },
 ];
@@ -18,6 +19,7 @@ export function Sidebar({
   taste,
   onRecap,
   inRoom,
+  library,
 }: {
   tab: Tab;
   onTab: (tab: Tab) => void;
@@ -25,6 +27,7 @@ export function Sidebar({
   taste: Taste;
   onRecap: () => void;
   inRoom: boolean;
+  library: number;
 }) {
   return (
     <aside className="rail rail--left">
@@ -53,6 +56,7 @@ export function Sidebar({
               <Icon size={18} />
               <span>{item.label}</span>
               {item.id === "finds" && finds > 0 && <em className="nav-badge">{finds}</em>}
+              {item.id === "library" && library > 0 && <em className="nav-badge">{library}</em>}
               {item.id === "room" && inRoom && <em className="nav-live" aria-label="in a room" />}
             </button>
           );
@@ -88,11 +92,13 @@ export function BottomNav({
   onTab,
   finds,
   inRoom,
+  library,
 }: {
   tab: Tab;
   onTab: (tab: Tab) => void;
   finds: number;
   inRoom: boolean;
+  library: number;
 }) {
   return (
     <nav className="bottom-nav" aria-label="Primary">
@@ -109,6 +115,7 @@ export function BottomNav({
             <span className="bottom-nav-icon">
               <Icon size={20} />
               {item.id === "finds" && finds > 0 && <em className="nav-badge">{finds}</em>}
+              {item.id === "library" && library > 0 && <em className="nav-badge">{library}</em>}
               {item.id === "room" && inRoom && <em className="nav-live" />}
             </span>
             {item.label}

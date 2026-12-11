@@ -139,3 +139,24 @@ export const IconBolt = ({ size, ...p }: P) => (
     <path d="M13.5 3 5 13.5h5.5L10 21l8.5-10.5H13L13.5 3Z" />
   </svg>
 );
+
+export const IconUpload = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M12 16.5V4.5M7.5 9 12 4.5 16.5 9" />
+    <path d="M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3" />
+  </svg>
+);
+
+export const IconTrash = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4.5 7h15M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7" />
+    <path d="M6.5 7l.8 11.4A1.6 1.6 0 0 0 8.9 20h6.2a1.6 1.6 0 0 0 1.6-1.6L17.5 7" />
+    <path d="M10.5 11v5M13.5 11v5" />
+  </svg>
+);
+
+export const IconFolder = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.4h8a1.5 1.5 0 0 1 1.5 1.5v8.6A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-11Z" />
+  </svg>
+);

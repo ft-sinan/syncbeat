@@ -25,6 +25,7 @@ const { renderToStaticMarkup } = require("react-dom/server");
 
 const { ARTISTS, ARTIST_BY_ID } = require(path.join(OUT, "lib/data"));
 const { bumpTaste } = require(path.join(OUT, "lib/taste"));
+const { localTrackToArtist, guessGenre, formatBytes, formatDuration } = require(path.join(OUT, "lib/localLibrary"));
 const { topUp } = require(path.join(OUT, "lib/feed"));
 const { DEFAULT_STATE } = require(path.join(OUT, "lib/storage"));
 
@@ -40,6 +41,8 @@ const RoomView = load("RoomView", "RoomView");
 const RecapModal = load("RecapModal", "RecapModal");
 const Onboarding = load("Onboarding", "Onboarding");
 const AppShell = load("AppShell", "AppShell");
+const LibraryView = load("LibraryView", "LibraryView");
+const { renderDemoTrack } = require(path.join(OUT, "lib/demoAudio"));
 
 let failures = 0;
 const check = (name, element, mustInclude = []) => {
@@ -75,6 +78,7 @@ const state = {
 const queue = topUp([], { exclude: new Set(), filter: "all", taste, min: 5 });
 const discoverProps = {
   queue,
+  artists: ARTIST_BY_ID,
   taste,
   savedArtists: saved,
   filter: "all",
@@ -88,8 +92,10 @@ const discoverProps = {
   onPlayToggle: noop,
   autoplay: true,
   onToggleAutoplay: noop,
-  audioReady: true,
-  paused: false,
+  source: "catalog",
+  onSourceChange: noop,
+  libraryCount: 0,
+  onOpenLibrary: noop,
   banner: null,
   onClearBanner: noop,
   onResetDeck: noop,
@@ -102,12 +108,45 @@ console.log("rendering views…");
 check("ArtistCard", React.createElement(ArtistCard, { artist, reason: "Because you saved Kite Season", match: 0.72, playing: true, onPlayToggle: noop }), [artist.name, "match"]);
 check("TastePanel", React.createElement(TastePanel, { taste, finds: saved.length }), ["Taste profile"]);
 check("TastePanel (cold start)", React.createElement(TastePanel, { taste: {}, finds: 0 }), ["Blank Slate"]);
-check("Sidebar", React.createElement(Sidebar, { tab: "discover", onTab: noop, finds: 4, taste, onRecap: noop, inRoom: true }), ["Discover", "Finds", "Drops", "Room"]);
-check("BottomNav", React.createElement(BottomNav, { tab: "finds", onTab: noop, finds: 4, inRoom: false }), ["Finds"]);
+check("Sidebar", React.createElement(Sidebar, { tab: "discover", onTab: noop, finds: 4, library: 2, taste, onRecap: noop, inRoom: true }), ["Discover", "Finds", "Library", "Drops", "Room"]);
+check("BottomNav", React.createElement(BottomNav, { tab: "finds", onTab: noop, finds: 4, library: 2, inRoom: false }), ["Finds", "Library"]);
 check("RightRail", React.createElement(RightRail, { taste, finds: 4, passes: 3, savedIds, inRoom: false, onOpenRoom: noop, onOpenDrops: noop }), ["Live now", "in sync"]);
 check("DiscoverView", React.createElement(DiscoverView, discoverProps), ["Today’s seed", ARTIST_BY_ID[queue[0]].name]);
 check("DiscoverView (empty deck)", React.createElement(DiscoverView, { ...discoverProps, queue: [], seenCount: ARTISTS.length }), ["whole catalog", "Reset deck"]);
 check("DiscoverView (empty genre)", React.createElement(DiscoverView, { ...discoverProps, queue: [], filter: "ambient" }), ["Show every genre"]);
+
+// Local files presented as deck cards
+const blob = new Blob([new Uint8Array(32)], { type: "audio/mpeg" });
+const fakeTrack = {
+  id: "t_smoke",
+  title: "Midnight Drive",
+  artist: "A Friend's Band",
+  album: "Basement Tapes",
+  genre: "r&b",
+  mime: "audio/mpeg",
+  size: 5 * 1024 * 1024,
+  duration: 214,
+  addedAt: Date.now(),
+  blob,
+};
+const localArtist = localTrackToArtist(fakeTrack);
+const localMap = { ...ARTIST_BY_ID, [localArtist.id]: localArtist };
+
+check("ArtistCard (local file)", React.createElement(ArtistCard, { artist: localArtist, reason: "From your device", match: 0.5, playing: true, onPlayToggle: noop }), ["On device", "Plays offline", "5.0 MB"]);
+check("DiscoverView (local deck)", React.createElement(DiscoverView, { ...discoverProps, queue: [localArtist.id], artists: localMap, source: "local", libraryCount: 1 }), ["Your own rotation", "Midnight Drive", "On device"]);
+check("DiscoverView (local empty)", React.createElement(DiscoverView, { ...discoverProps, queue: [], artists: localMap, source: "local", libraryCount: 0 }), ["Nothing on this device yet", "Add songs"]);
+check("LibraryView (empty)", React.createElement(LibraryView, {
+  tracks: [], importing: false, progress: null, storage: { usage: 0, quota: 2e9, persisted: true }, playingId: null,
+  deckIsLocal: false, onImport: noop, onDelete: noop, onPlay: noop, onUseInDeck: noop, onDiscover: noop, onAddDemo: noop,
+}), ["No songs on this device yet", "Drop audio files here", "Generate a demo track"]);
+check("LibraryView (with songs)", React.createElement(LibraryView, {
+  tracks: [fakeTrack], importing: false, progress: null, storage: { usage: 5 * 1024 * 1024, quota: 2e9, persisted: true },
+  playingId: `local:${fakeTrack.id}`, deckIsLocal: false, onImport: noop, onDelete: noop, onPlay: noop, onUseInDeck: noop, onDiscover: noop, onAddDemo: noop,
+}), ["Midnight Drive", "3:34", "Include in the deck"]);
+
+if (guessGenre("neo soul") !== "neosoul") { failures += 1; console.log("  FAIL genre guessing"); }
+if (formatBytes(5 * 1024 * 1024) !== "5.0 MB") { failures += 1; console.log("  FAIL byte formatting", formatBytes(5 * 1024 * 1024)); }
+if (formatDuration(214) !== "3:34") { failures += 1; console.log("  FAIL duration formatting", formatDuration(214)); }
 check("FindsView (empty)", React.createElement(FindsView, { savedArtists: [], taste: {}, playingId: null, onPlayToggle: noop, onRemove: noop, onDiscover: noop, onDrops: noop, onShare: noop }), ["collection is empty"]);
 check("FindsView", React.createElement(FindsView, { savedArtists: saved, taste, playingId: "mira-sol", onPlayToggle: noop, onRemove: noop, onDiscover: noop, onDrops: noop, onShare: noop }), ["Planted", "In sync with"]);
 check("DropsView", React.createElement(DropsView, { playingId: null, onPlayToggle: noop, onPull: noop, savedIds }), ["The Nightshift", "Pull into deck"]);
@@ -125,5 +164,21 @@ if (!html.includes("34")) {
   console.log("  FAIL match percentage missing from card");
 }
 
-console.log(failures === 0 ? "\nall render checks passed" : `\n${failures} render check(s) failed`);
-process.exit(failures === 0 ? 0 : 1);
+(async () => {
+  try {
+    const wav = renderDemoTrack(ARTIST_BY_ID["vela-sound"], 2);
+    const bytes = Buffer.from(await wav.arrayBuffer());
+    const riff = bytes.toString("ascii", 0, 4);
+    const wave = bytes.toString("ascii", 8, 12);
+    if (riff !== "RIFF" || wave !== "WAVE" || wav.type !== "audio/wav") {
+      throw new Error(`bad wav header (${riff}/${wave}/${wav.type})`);
+    }
+    console.log(`  ok  demo track renders a valid WAV (${Math.round(bytes.length / 1024)} KB)`);
+  } catch (error) {
+    failures += 1;
+    console.log(`  FAIL demo track — ${error.message}`);
+  }
+
+  console.log(failures === 0 ? "\nall render checks passed" : `\n${failures} render check(s) failed`);
+  process.exit(failures === 0 ? 0 : 1);
+})();

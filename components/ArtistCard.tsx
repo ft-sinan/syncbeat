@@ -3,7 +3,7 @@ import { GENRE_BY_ID } from "@/lib/data";
 import { compact } from "@/lib/format";
 import type { Artist } from "@/lib/types";
 import { Artwork } from "./Artwork";
-import { IconPause, IconPlay, IconSparkle } from "./Icons";
+import { IconFolder, IconPause, IconPlay, IconSparkle } from "./Icons";
 
 export interface ArtistCardProps {
   artist: Artist;
@@ -46,13 +46,14 @@ export function ArtistCard({
   } as CSSProperties;
 
   const primary = artist.genres[0] ? GENRE_BY_ID[artist.genres[0].id] : null;
-  const isNew = new Date().getFullYear() - artist.since <= 2;
+  const isLocal = Boolean(artist.isLocal);
+  const isNew = !isLocal && new Date().getFullYear() - artist.since <= 2;
 
   return (
     <article
       className={`card ${compactMode ? "card--compact" : ""}`}
       style={style}
-      aria-label={`${artist.name}, ${primary?.label ?? "artist"}`}
+      aria-label={`${artist.name}, ${isLocal ? "local file" : primary?.label ?? "artist"}`}
     >
       <Artwork artist={artist} className="card-art" />
       <div className="card-scrim" />
@@ -66,6 +67,11 @@ export function ArtistCard({
             </span>
           )}
           {isNew && <span className="chip chip--new">New</span>}
+          {isLocal && (
+            <span className="chip chip--local">
+              <IconFolder size={11} /> On device
+            </span>
+          )}
         </div>
         {interactive && (
           <button
@@ -99,7 +105,15 @@ export function ArtistCard({
         </span>
         <h2 className="card-name">{artist.name}</h2>
         <p className="card-meta">
-          {artist.city}, {artist.country} <span className="dot" /> since {artist.since}
+          {isLocal ? (
+            <>
+              Local file <span className="dot" /> {artist.vibes[0]}
+            </>
+          ) : (
+            <>
+              {artist.city}, {artist.country} <span className="dot" /> since {artist.since}
+            </>
+          )}
         </p>
         <p className="card-tag">{artist.tagline}</p>
         <div className="card-vibes">
@@ -108,13 +122,23 @@ export function ArtistCard({
           ))}
         </div>
         <div className="card-foot">
-          <span className="card-listeners">{compact(artist.followers)} following</span>
-          <span className="card-match">
-            <span className="match-track">
-              <i style={{ width: `${Math.round(match * 100)}%` }} />
+          {isLocal ? (
+            <span className="card-listeners">
+              {artist.vibes[1]} <span className="dot" /> {artist.vibes[2]}
             </span>
-            <b>{Math.round(match * 100)}%</b> match
-          </span>
+          ) : (
+            <span className="card-listeners">{compact(artist.followers)} following</span>
+          )}
+          {isLocal ? (
+            <span className="card-match card-match--local">Plays offline</span>
+          ) : (
+            <span className="card-match">
+              <span className="match-track">
+                <i style={{ width: `${Math.round(match * 100)}%` }} />
+              </span>
+              <b>{Math.round(match * 100)}%</b> match
+            </span>
+          )}
         </div>
       </div>
 
