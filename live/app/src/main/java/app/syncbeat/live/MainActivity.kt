@@ -47,6 +47,8 @@ class MainActivity : Activity() {
     private var seekBar: SeekBar? = null
     private var seekLabel: TextView? = null
     private var seekDragging = false
+    private var target: JoinTarget? = null
+    private var clientRendered = false
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -135,6 +137,7 @@ class MainActivity : Activity() {
         seekBar = null
         seekLabel = null
         seekDragging = false
+        clientRendered = false
         body.removeAllViews()
         when (next) {
             "host" -> renderHost()
@@ -148,6 +151,7 @@ class MainActivity : Activity() {
 
     private fun renderHome() {
         body.addView(heading("SyncBeat"))
+        errorLine()?.let { body.addView(it) }
         body.addView(caption("One phone hosts the music. Every other phone plays the same song at the same moment, over its hotspot. No internet, no accounts, no limits."))
         body.addView(primary("Host this phone") { pickSongs() })
         body.addView(secondary("Join a session") { show("join") })
@@ -270,6 +274,7 @@ class MainActivity : Activity() {
         }
 
         body.addView(heading("Join a session"))
+        errorLine()?.let { body.addView(it) }
         body.addView(caption("Choose the host phone, scan its QR, or type the address it shows."))
 
         if (browser == null) {
@@ -362,9 +367,14 @@ class MainActivity : Activity() {
     private fun renderClient() {
         val client = Live.client
         if (client == null) {
-            show("join")
+            if (target != null) {
+                renderConnecting()
+            } else {
+                show("join")
+            }
             return
         }
+        clientRendered = true
         body.addView(heading("Speaker"))
         statusLabel = label("Connecting…", 14f, MID).also { body.addView(it) }
         titleLabel = label("", 18f, TEXT, true).also {
@@ -397,6 +407,29 @@ class MainActivity : Activity() {
             show("home")
         })
         body.addView(caption("Keep this screen off if you like — playback continues in the background."))
+    }
+
+    private fun renderConnecting() {
+        val waiting = target
+        body.addView(heading("Connecting"))
+        statusLabel = label("Reaching ${waiting?.host ?: "the host"}…", 15f, MID).also { body.addView(it) }
+        errorLine()?.let { body.addView(it) }
+        body.addView(caption("Keep both phones on the same Wi-Fi or hotspot. The host must have SyncBeat open and hosting."))
+        body.addView(spacer(12))
+        body.addView(secondary("Cancel") {
+            target = null
+            LiveService.stop(this)
+            Live.reset()
+            show("join")
+        })
+    }
+
+    private fun errorLine(): TextView? {
+        val error = Live.snapshot.error
+        if (error.isEmpty()) return null
+        return label(error, 13f, Color.parseColor("#ff9a9a")).apply {
+            setPadding(0, dp(6), 0, dp(6))
+        }
     }
 
     private fun renderQr() {
@@ -568,7 +601,8 @@ class MainActivity : Activity() {
             restartHostIfNeeded()
             show("host")
         } else {
-            show("home")
+            LiveService.host(this)
+            show("host")
         }
     }
 
@@ -590,10 +624,13 @@ class MainActivity : Activity() {
         }, 600)
     }
 
-    private fun join(target: JoinTarget) {
-        LiveService.join(this, target)
+    private fun join(entry: JoinTarget) {
+        target = entry
+        clientRendered = false
+        Live.snapshot = Live.snapshot.copy(error = "")
+        LiveService.join(this, entry)
         show("client")
-        Toast.makeText(this, "Joining ${target.host}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Joining ${entry.host}", Toast.LENGTH_SHORT).show()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -614,7 +651,14 @@ class MainActivity : Activity() {
             val snapshot = Live.snapshot
             when (screen) {
                 "host" -> renderHostState(snapshot)
-                "client" -> renderClientState(snapshot)
+                "client" -> {
+                    val client = Live.client
+                    if (client != null && !clientRendered) {
+                        show("client")
+                    } else {
+                        renderClientState(snapshot)
+                    }
+                }
             }
             handler.postDelayed(this, 500)
         }
@@ -655,10 +699,6 @@ class MainActivity : Activity() {
     }
 
     private fun renderClientState(snapshot: Snapshot) {
-        if (Live.client == null && screen == "client") {
-            show("join")
-            return
-        }
         statusLabel?.text = when {
             snapshot.error.isNotEmpty() -> snapshot.error
             snapshot.status.isNotEmpty() -> snapshot.status
