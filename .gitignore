@@ -12,3 +12,9 @@ npm-debug.log*
 .vercel
 .smoke
 library/
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+*.apk

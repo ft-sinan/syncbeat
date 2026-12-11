@@ -35,6 +35,32 @@ The server prints the addresses to open on other devices at boot:
 
 ---
 
+## A real Android APK
+
+`android/` is a small native **speaker client** for Android 7+ — the equivalent of SoundSeeder's
+speaker app. It is a full-screen WebView pointed at your SyncBeat server, with:
+
+- mDNS auto-discovery (`_syncbeat._tcp`, advertised by `scripts/server.mjs`) so the phone finds the
+  computer without anyone typing an IP,
+- a native address screen if discovery fails (and on double-back if the server moves),
+- screen-keep-awake while it is open, cleartext HTTP + WebSocket allowed for LAN use,
+- no libraries at all: framework `WebView` + `NsdManager`, so the APK is ~1 MB.
+
+The library and the clock stay on the computer; the phone plays and controls — same split as the
+browser version. If you want the phone to *hold* the music too, run `scripts/server.mjs` on that phone
+with Termux and point the app at `http://127.0.0.1:4173/`.
+
+Build it with Android Studio (open `android/`), or let GitHub build it — the repo has a workflow for it:
+
+```bash
+gh workflow run android.yml --ref main     # or the Actions tab → Android APK → Run workflow
+gh run watch
+gh run download -n syncbeat-speaker-apk    # -> app-debug.apk
+```
+
+The artifact is a debug-signed APK: installable by sideloading immediately, but Play Store listings
+need your own keystore.
+
 ## How it works
 
 ```

@@ -24,7 +24,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
-import { networkInterfaces } from "node:os";
+import { hostname, networkInterfaces } from "node:os";
 import { WebSocketServer } from "ws";
 
 const ROOT = resolve(process.cwd());
@@ -767,4 +767,43 @@ server.listen(PORT, "0.0.0.0", () => {
 
   console.log(`  Library: ${tracks.length} track${tracks.length === 1 ? "" : "s"} in ${LIB}`);
   console.log("  No internet required: everything above is local.\n");
+
+  announce();
 });
+
+/**
+ * Advertise `_syncbeat._tcp` on the LAN so the Android speaker app can find
+ * this machine without anyone typing an IP. Best effort: if multicast is not
+ * available, the HTTP routes still work.
+ */
+let bonjour = null;
+
+async function announce() {
+  try {
+    const { Bonjour } = await import("bonjour-service");
+    bonjour = new Bonjour();
+    bonjour.publish({
+      name: `SyncBeat on ${hostname()}`.slice(0, 63),
+      type: "syncbeat",
+      port: PORT,
+      txt: { app: "syncbeat", path: "/" },
+    });
+  } catch (error) {
+    console.warn(
+      "  mDNS announcement skipped:",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+function shutdown() {
+  try {
+    bonjour?.destroy();
+  } catch {
+    /* ignore */
+  }
+  process.exit(0);
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
