@@ -82,9 +82,7 @@ class ScanView(context: Context) : FrameLayout(context), SurfaceHolder.Callback,
             this.camera = camera
             val info = camera.parameters
             val size = pickSize(info.supportedPreviewSizes)
-            previewWidth = size.width
-            previewHeight = size.height
-            info.previewSize = size
+            if (size != null) info.setPreviewSize(size.width, size.height)
             info.previewFormat = ImageFormat.NV21
             info.focusMode = if (info.supportedFocusModes.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE)) {
                 Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE
@@ -92,6 +90,9 @@ class ScanView(context: Context) : FrameLayout(context), SurfaceHolder.Callback,
                 Camera.Parameters.FOCUS_MODE_AUTO
             }
             camera.parameters = info
+            val applied = camera.parameters.previewSize
+            previewWidth = applied?.width ?: 640
+            previewHeight = applied?.height ?: 480
             camera.setPreviewDisplay(holder)
             camera.setPreviewCallback(this)
             camera.startPreview()
@@ -101,10 +102,10 @@ class ScanView(context: Context) : FrameLayout(context), SurfaceHolder.Callback,
         }
     }
 
-    private fun pickSize(sizes: List<Camera.Size>?): Camera.Size {
-        if (sizes.isNullOrEmpty()) return Camera.Size(640, 480)
+    private fun pickSize(sizes: List<Camera.Size>?): Camera.Size? {
+        if (sizes.isNullOrEmpty()) return null
         val usable = sizes.filter { it.width * it.height <= 1280 * 720 }
-        return (usable.ifEmpty { sizes }).minByOrNull { kotlin.math.abs(it.width - 960) } ?: sizes[0]
+        return (usable.ifEmpty { sizes }).minByOrNull { kotlin.math.abs(it.width - 960) }
     }
 
     fun release() {

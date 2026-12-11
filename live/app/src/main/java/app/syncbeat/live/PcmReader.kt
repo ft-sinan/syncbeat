@@ -7,6 +7,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import java.io.File
 
@@ -42,6 +43,7 @@ class PcmReader private constructor(
 
     private var extractor: MediaExtractor? = null
     private var codec: MediaCodec? = null
+    private var descriptor: ParcelFileDescriptor? = null
     private var pending = ByteArray(0)
     private var pendingOffset = 0
     private var inputDone = false
@@ -56,7 +58,12 @@ class PcmReader private constructor(
             if (path != null) {
                 ex.setDataSource(path.absolutePath)
             } else if (contentResolver != null && contentUri != null) {
-                ex.setDataSource(contentResolver, contentUri, null)
+                val handle = contentResolver.openFileDescriptor(contentUri, "r") ?: run {
+                    ex.release()
+                    return false
+                }
+                descriptor = handle
+                ex.setDataSource(handle.fileDescriptor)
             } else {
                 ex.release()
                 return false
@@ -223,8 +230,13 @@ class PcmReader private constructor(
             extractor?.release()
         } catch (ignored: Throwable) {
         }
+        try {
+            descriptor?.close()
+        } catch (ignored: Throwable) {
+        }
         codec = null
         extractor = null
+        descriptor = null
         pending = ByteArray(0)
         pendingOffset = 0
     }

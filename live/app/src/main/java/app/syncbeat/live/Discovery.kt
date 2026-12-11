@@ -130,7 +130,8 @@ class Discovery(private val context: Context) {
                     resolving = false
                     val host = serviceInfo.host?.hostAddress ?: return
                     val session = try {
-                        serviceInfo.attributes?.getString("session") ?: ""
+                        val raw = serviceInfo.attributes?.get("session")
+                        if (raw == null) "" else String(raw, Charsets.UTF_8)
                     } catch (error: Throwable) {
                         ""
                     }

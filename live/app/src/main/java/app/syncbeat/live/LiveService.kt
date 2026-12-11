@@ -102,10 +102,10 @@ class LiveService : Service() {
         Live.snapshot = Live.snapshot.copy(version = Live.versionName(this))
     }
 
-    private fun startJoining(intent: Intent) {
-        val ip = intent.getStringExtra(EXTRA_IP).orEmpty()
-        val port = intent.getIntExtra(EXTRA_PORT, Proto.PORT)
-        val session = intent.getStringExtra(EXTRA_SESSION).orEmpty()
+    private fun startJoining(intent: Intent?) {
+        val ip = intent?.getStringExtra(EXTRA_IP).orEmpty()
+        val port = intent?.getIntExtra(EXTRA_PORT, Proto.PORT) ?: Proto.PORT
+        val session = intent?.getStringExtra(EXTRA_SESSION).orEmpty()
         joinIp = ip
         joinPort = port
         joinSession = session
