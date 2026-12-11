@@ -50,16 +50,32 @@ The library and the clock stay on the computer; the phone plays and controls —
 browser version. If you want the phone to *hold* the music too, run `scripts/server.mjs` on that phone
 with Termux and point the app at `http://127.0.0.1:4173/`.
 
-Build it with Android Studio (open `android/`), or let GitHub build it — the repo has a workflow for it:
+### Download
+
+A debug-signed APK is built by `.github/workflows/android.yml` on every change to `android/` and
+mirrored to a rolling pre-release:
+
+**https://github.com/ft-sinan/syncbeat/releases/download/apk-latest/syncbeat-speaker.apk**
+
+`app.syncbeat.speaker` · 16 KB · minSdk 24 (Android 7) · targetSdk 34 · debug key
+(`CN=Android Debug`). The release notes carry the build's own `aapt` badging, `apksigner` result and
+sha256, so the file can be checked before installing.
+
+Install on the phone: open the link, allow "install unknown apps" for the browser or file manager,
+then open the APK. On first launch it looks for the server over mDNS; if it cannot find it, type the
+address the computer printed (for example `192.168.1.20:4173`).
+
+### Build it yourself
+
+Open `android/` in Android Studio and press Run, or:
 
 ```bash
-gh workflow run android.yml --ref main     # or the Actions tab → Android APK → Run workflow
-gh run watch
+gh workflow run android.yml --ref main     # or Actions tab → Android APK → Run workflow
 gh run download -n syncbeat-speaker-apk    # -> app-debug.apk
 ```
 
-The artifact is a debug-signed APK: installable by sideloading immediately, but Play Store listings
-need your own keystore.
+Play Store listings need your own keystore; the CI build signs with the debug key on purpose so it
+installs without setup.
 
 ## How it works
 
