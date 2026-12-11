@@ -11,7 +11,7 @@ on:
       - ".github/workflows/android.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -39,8 +39,19 @@ jobs:
         working-directory: android
         run: gradle --no-daemon --console=plain assembleDebug
 
-      - name: Report APK
-        run: ls -lh android/app/build/outputs/apk/debug/
+      - name: Report and verify APK
+        working-directory: android
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ls -lh "$APK"
+          echo "--- contents"
+          unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.dex|resources.arsc"
+          echo "--- badging"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | head -6
+          echo "--- signature"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK"
+          echo "--- sha256"
+          sha256sum "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -49,3 +60,20 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 90
+
+      # A stable download link, since run artifacts need a GitHub login and
+      # expire. One rolling pre-release is replaced on every build.
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          if ! gh release view apk-latest >/dev/null 2>&1; then
+            gh release create apk-latest \
+              --title "SyncBeat speaker APK" \
+              --notes "Debug-signed Android speaker client for the local SyncBeat multi-room player. Built from ${{ github.sha }}. Sideload it; it is not a Play Store build." \
+              --prerelease \
+              --target "${{ github.sha }}"
+          fi
+          cp "$APK" syncbeat-speaker.apk
+          gh release upload apk-latest syncbeat-speaker.apk --clobber
