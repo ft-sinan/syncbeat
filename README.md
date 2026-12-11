@@ -42,9 +42,10 @@ The server prints the addresses to open on other devices at boot:
 ## The Android app
 
 `android/` is the whole product on a phone, not a thin client: the APK bundles this repo's web player
-(`npm run build` output, copied into `assets/web` by Gradle) **and** a small server written in plain
-Java — `SyncServer`/`Room`/`Library` — that stores the music, streams it, and runs the same room API
-the browser build talks to.
+(`npm run build` output, packed into `assets/web.zip` by Gradle) **and** a small server written in
+plain Java — `SyncServer`/`Room`/`Library` — that stores the music, streams it, and runs the same room
+API the browser build talks to. The zip is unpacked into app storage on startup, because aapt rewrites
+asset paths and silently drops `_next/` when the export is shipped loose.
 
 - **Host from this phone** starts a `ServerSocket` on port 4173 (next free port if taken), points the
   WebView at `http://127.0.0.1:<port>/`, and advertises `_syncbeat._tcp` over Android's NSD.
