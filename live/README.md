@@ -3,7 +3,7 @@
 A native Android engine for **one phone playing the same song on every phone in the room**, over
 the host's own hotspot or home Wi-Fi. No internet, no accounts, no client limit, no ads.
 
-`app.syncbeat.live` is written from scratch in Kotlin: MediaExtractor/MediaCodec for decoding,
+`app.syncbeat.live` (1.1) is written from scratch in Kotlin: MediaExtractor/MediaCodec for decoding,
 `AudioTrack` for output, TCP for transport, the platform NSD service for discovery, ZXing for QR.
 Nothing from SoundSeeder, and no Snapcast code — this is not a Snapcast fork.
 
