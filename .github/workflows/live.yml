@@ -74,7 +74,8 @@ jobs:
         if: success()
         run: |
           apk=$(find live/app/build/outputs/apk -name '*.apk' | head -n 1)
-          (aapt2 dump badging "$apk" || aapt dump badging "$apk") > /tmp/badging.txt 2>&1 || true
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -n 1)
+          { "$aapt2" dump badging "$apk"; "$aapt2" dump xmltree "$apk" AndroidManifest.xml; } > /tmp/badging.txt 2>&1 || true
           python3 .github/scripts/annotate_text.py /tmp/badging.txt badging
 
       - name: Upload APK
