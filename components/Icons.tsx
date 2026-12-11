@@ -14,33 +14,6 @@ const base = (size = 18) => ({
   "aria-hidden": true,
 });
 
-export const IconDisc = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <circle cx="12" cy="12" r="9" />
-    <circle cx="12" cy="12" r="2.4" />
-    <path d="M12 3v3.2M12 17.8V21M3 12h3.2M17.8 12H21" />
-  </svg>
-);
-
-export const IconHeart = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M12 20s-7.2-4.3-7.2-9.3A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.2 3.1C19.2 15.7 12 20 12 20Z" />
-  </svg>
-);
-
-export const IconX = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M6 6l12 12M18 6L6 18" />
-  </svg>
-);
-
-export const IconUndo = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M4 9h9.5A5.5 5.5 0 0 1 19 14.5v0A5.5 5.5 0 0 1 13.5 20H8" />
-    <path d="M7.5 5.5 4 9l3.5 3.5" />
-  </svg>
-);
-
 export const IconPlay = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p} fill="currentColor" stroke="none">
     <path d="M8 5.6c0-.8.9-1.2 1.5-.8l8 6.4c.5.4.5 1.2 0 1.6l-8 6.4c-.6.4-1.5 0-1.5-.8V5.6Z" />
@@ -54,56 +27,17 @@ export const IconPause = ({ size, ...p }: P) => (
   </svg>
 );
 
-export const IconLayers = ({ size, ...p }: P) => (
+export const IconPrev = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <path d="M12 3 3.5 7.6 12 12.2l8.5-4.6L12 3Z" />
-    <path d="M4 12.4 12 17l8-4.6M4 16.8 12 21.4l8-4.6" />
+    <path d="M18.5 6.4v11.2L9 12l9.5-5.6Z" fill="currentColor" stroke="none" />
+    <path d="M6 5.5v13" strokeWidth="1.9" />
   </svg>
 );
 
-export const IconUsers = ({ size, ...p }: P) => (
+export const IconNext = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <circle cx="9" cy="8.5" r="3.2" />
-    <path d="M3.4 20c.4-3.2 2.8-5.2 5.6-5.2s5.2 2 5.6 5.2" />
-    <path d="M16 5.6a3 3 0 0 1 0 5.7M17.5 14.9c2 .5 3.3 2.3 3.6 4.6" />
-  </svg>
-);
-
-export const IconSparkle = ({ size = 16, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M12 3.5l1.7 4.6 4.6 1.7-4.6 1.7L12 16.1l-1.7-4.6L5.7 9.8l4.6-1.7L12 3.5Z" />
-    <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z" />
-  </svg>
-);
-
-export const IconChart = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M4 20V9M10 20V4M16 20v-7M22 20H2" />
-  </svg>
-);
-
-export const IconShare = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M12 15V4M8.5 7.5 12 4l3.5 3.5" />
-    <path d="M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13" />
-  </svg>
-);
-
-export const IconArrowRight = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M5 12h13M13 6.5 18.5 12 13 17.5" />
-  </svg>
-);
-
-export const IconCheck = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M4.5 12.5 9.5 17.5 19.5 6.5" />
-  </svg>
-);
-
-export const IconPlus = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M12 5v14M5 12h14" />
+    <path d="M5.5 6.4v11.2L15 12 5.5 6.4Z" fill="currentColor" stroke="none" />
+    <path d="M18 5.5v13" strokeWidth="1.9" />
   </svg>
 );
 
@@ -121,22 +55,11 @@ export const IconMute = ({ size, ...p }: P) => (
   </svg>
 );
 
-export const IconClose = ({ size, ...p }: P) => (
+export const IconSpeaker = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
-  </svg>
-);
-
-export const IconRadio = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-    <path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4M5 5a10 10 0 0 0 0 14M19 19a10 10 0 0 0 0-14" />
-  </svg>
-);
-
-export const IconBolt = ({ size, ...p }: P) => (
-  <svg {...base(size)} {...p}>
-    <path d="M13.5 3 5 13.5h5.5L10 21l8.5-10.5H13L13.5 3Z" />
+    <rect x="5.5" y="3.5" width="13" height="17" rx="2.4" />
+    <circle cx="12" cy="15" r="3.2" />
+    <circle cx="12" cy="7.6" r="1.2" fill="currentColor" stroke="none" />
   </svg>
 );
 
@@ -155,8 +78,81 @@ export const IconTrash = ({ size, ...p }: P) => (
   </svg>
 );
 
-export const IconFolder = ({ size, ...p }: P) => (
+export const IconPlus = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.4h8a1.5 1.5 0 0 1 1.5 1.5v8.6A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-11Z" />
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+export const IconSearch = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <circle cx="10.8" cy="10.8" r="6.3" />
+    <path d="M15.6 15.6 20.5 20.5" />
+  </svg>
+);
+
+export const IconX = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+
+export const IconCheck = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4.5 12.5 9.5 17.5 19.5 6.5" />
+  </svg>
+);
+
+export const IconClock = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <circle cx="12" cy="12" r="8.2" />
+    <path d="M12 7.2V12l3.2 2" />
+  </svg>
+);
+
+export const IconWifi = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 9.4a12 12 0 0 1 16 0M7.2 12.8a7.4 7.4 0 0 1 9.6 0M10.2 16.1a2.9 2.9 0 0 1 3.6 0" />
+    <circle cx="12" cy="19" r="1" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const IconDisc = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="2.4" />
+  </svg>
+);
+
+export const IconCopy = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+    <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+  </svg>
+);
+
+export const IconArrowRight = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M5 12h13M13 6.5 18.5 12 13 17.5" />
+  </svg>
+);
+
+export const IconRefresh = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
+    <path d="M19.5 4.5V9H15" />
+  </svg>
+);
+
+export const IconQueue = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 7h11M4 12h11M4 17h7" />
+    <path d="M18 10v8M18 10l2.5-.8" />
+  </svg>
+);
+
+export const IconBolt = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M13.5 3 5 13.5h5.5L10 21l8.5-10.5H13L13.5 3Z" />
   </svg>
 );

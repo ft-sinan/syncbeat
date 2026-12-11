@@ -1,18 +1,40 @@
 {
-  "name": "SyncBeat — swipe to find your next favourite artist",
+  "name": "SyncBeat — synced speakers",
   "short_name": "SyncBeat",
-  "description": "Swipe through emerging artists, hear a live preview of every one, and keep your own songs on this device.",
+  "description": "Play the music on this device in perfect sync on every phone, tablet and laptop on your Wi-Fi. Works with no internet.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#07060b",
-  "theme_color": "#07060b",
-  "orientation": "portrait-primary",
-  "categories": ["music", "entertainment"],
+  "background_color": "#060708",
+  "theme_color": "#060708",
+  "categories": [
+    "music",
+    "utilities"
+  ],
   "icons": [
-    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ]
 }

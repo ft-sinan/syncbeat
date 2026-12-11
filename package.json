@@ -3,19 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 0.0.0.0 -p 3000",
+    "dev": "node scripts/server.mjs --dev",
     "build": "next build",
-    "start": "node scripts/serve.mjs out 3000",
-    "lint": "next lint",
+    "start": "node scripts/server.mjs",
     "typecheck": "tsc --noEmit",
     "smoke": "tsc -p tsconfig.smoke.json && node scripts/smoke.cjs",
-    "offline": "npm run build && node scripts/serve.mjs out 4173",
+    "offline": "npm run build && node scripts/server.mjs",
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "next": "^15.5.29",
     "react": "19.0.0",
-    "react-dom": "19.0.0"
+    "react-dom": "19.0.0",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.7",

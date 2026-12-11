@@ -1,241 +1,206 @@
 "use client";
 
-import { useRef, useState } from "react";
-import type { LocalTrack } from "@/lib/localdb";
-import { formatBytes, formatDuration } from "@/lib/localLibrary";
-import {
-  IconArrowRight,
-  IconDisc,
-  IconFolder,
-  IconPause,
-  IconPlay,
-  IconSparkle,
-  IconTrash,
-  IconUpload,
-} from "./Icons";
+import { useMemo, useRef, useState } from "react";
+import { CoverArt } from "./CoverArt";
+import { IconBolt, IconDisc, IconPlay, IconPlus, IconSearch, IconTrash, IconUpload, IconX } from "./Icons";
+import { formatBytes, formatClock } from "@/lib/format";
+import type { Track } from "@/lib/types";
 
-export interface LibraryViewProps {
-  tracks: LocalTrack[];
-  importing: boolean;
-  progress: { done: number; total: number } | null;
-  storage: { usage: number; quota: number; persisted: boolean } | null;
-  playingId: string | null;
-  deckIsLocal: boolean;
-  onImport: (files: File[]) => void;
-  onDelete: (id: string) => void;
-  onPlay: (track: LocalTrack) => void;
-  onUseInDeck: () => void;
-  onDiscover: () => void;
-  onAddDemo: () => void;
+interface LibraryViewProps {
+  tracks: Track[];
+  uploading: { done: number; total: number } | null;
+  currentId: string | null;
+  onFiles: (files: File[]) => void;
+  onPlay: (trackId: string) => void;
+  onEnqueue: (trackId: string) => void;
+  onDelete: (trackId: string) => void;
+  onDemo: () => void;
 }
+
+const ACCEPT = "audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.webm,.mp4,.3gp";
 
 export function LibraryView({
   tracks,
-  importing,
-  progress,
-  storage,
-  playingId,
-  deckIsLocal,
-  onImport,
-  onDelete,
+  uploading,
+  currentId,
+  onFiles,
   onPlay,
-  onUseInDeck,
-  onDiscover,
-  onAddDemo,
+  onEnqueue,
+  onDelete,
+  onDemo,
 }: LibraryViewProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepth = useRef(0);
 
-  const totalSize = tracks.reduce((sum, t) => sum + t.size, 0);
+  const totalBytes = useMemo(() => tracks.reduce((sum, track) => sum + (track.size ?? 0), 0), [tracks]);
 
-  const accept = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    onImport(Array.from(files));
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return tracks;
+    return tracks.filter((track) =>
+      [track.title, track.artist, track.album, track.genre]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(q)),
+    );
+  }, [tracks, query]);
+
+  const pick = (files: FileList | null) => {
+    if (!files) return;
+    onFiles(Array.from(files));
   };
 
   return (
-    <section className="view">
-      <header className="view-head">
-        <div>
-          <span className="eyebrow">
-            <IconFolder size={13} /> Library <span className="sep">·</span> stored on this device
-          </span>
-          <h1 className="view-title">Your own songs</h1>
-          <p className="view-sub">
-            {tracks.length === 0
-              ? "Nothing imported yet"
-              : `${tracks.length} song${tracks.length === 1 ? "" : "s"}`}
-            {tracks.length > 0 && (
-              <>
-                <span className="sep">·</span>
-                {formatBytes(totalSize)}
-              </>
-            )}
-            <span className="sep">·</span>
-            plays offline
-          </p>
-        </div>
-        <div className="head-actions">
-          <button type="button" className="primary-btn primary-btn--sm" onClick={() => inputRef.current?.click()}>
-            <IconUpload size={15} /> Add songs
-          </button>
-        </div>
-      </header>
-
-      <input
-        ref={inputRef}
-        type="file"
-        accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.opus"
-        multiple
-        hidden
-        onChange={(e) => {
-          accept(e.target.files);
-          e.target.value = "";
-        }}
-      />
-
-      <div
-        className={`dropzone ${dragging ? "is-dragging" : ""} ${importing ? "is-busy" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
+    <div className="library">
+      <section
+        className={`dropzone ${dragging ? "is-dragging" : ""}`}
+        onDragEnter={(event) => {
+          event.preventDefault();
+          dragDepth.current += 1;
           setDragging(true);
         }}
-        onDragEnter={(e) => {
-          e.preventDefault();
-          setDragging(true);
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={(event) => {
+          event.preventDefault();
+          dragDepth.current -= 1;
+          if (dragDepth.current <= 0) setDragging(false);
         }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
+        onDrop={(event) => {
+          event.preventDefault();
+          dragDepth.current = 0;
           setDragging(false);
-          accept(e.dataTransfer.files);
+          pick(event.dataTransfer.files);
         }}
-        onClick={() => !importing && inputRef.current?.click()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
-        }}
-        role="button"
-        tabIndex={0}
-        aria-label="Add audio files to your library"
       >
-        <span className="dropzone-icon">
-          <IconUpload size={20} />
-        </span>
-        <div className="dropzone-text">
-          {importing ? (
-            <>
-              <strong>Storing your songs…</strong>
-              <span>
-                {progress ? `${progress.done} of ${progress.total}` : "reading files"} — kept in this browser only
-              </span>
-            </>
-          ) : (
-            <>
-              <strong>Drop audio files here</strong>
-              <span>MP3, M4A, WAV, OGG or FLAC — or click to browse. They stay on this device.</span>
-            </>
-          )}
+        <div className="dropzone-icon">
+          <IconUpload size={22} />
         </div>
-        {importing && progress && (
-          <span className="dropzone-progress" aria-hidden="true">
-            <i style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
-          </span>
-        )}
-      </div>
-
-      {storage && storage.quota > 0 && (
-        <div className="storage-panel">
-          <div className="storage-row">
-            <span className="panel-label">
-              <IconDisc size={12} /> Device storage
-            </span>
-            <span className="storage-figures">
-              {formatBytes(storage.usage)} of {formatBytes(storage.quota)}
-              {storage.persisted && <em>· persist granted</em>}
-            </span>
-          </div>
-          <span className="storage-track">
-            <i style={{ width: `${Math.min(100, (storage.usage / storage.quota) * 100)}%` }} />
-          </span>
-          <p className="storage-note">
-            Songs live in this browser&rsquo;s IndexedDB. Nothing is uploaded, and playback needs no internet.
-          </p>
-        </div>
-      )}
-
-      {tracks.length === 0 ? (
-        <div className="empty-card">
-          <div className="empty-art">
-            <IconDisc size={30} />
-          </div>
-          <h2>No songs on this device yet</h2>
+        <div className="dropzone-copy">
+          <h2>Add music from this device</h2>
           <p>
-            Add a few files and SyncBeat turns them into deck cards you can swipe, save to Finds, and play with the
-            network switched off.
+            Files stay on your LAN — they are stored in the library on the computer running SyncBeat
+            and streamed to every speaker. Nothing is uploaded to the internet.
           </p>
-          <div className="empty-actions">
-            <button type="button" className="primary-btn" onClick={() => inputRef.current?.click()}>
-              <IconUpload size={16} /> Choose files
+          <div className="dropzone-actions">
+            <button type="button" className="btn btn--primary" onClick={() => inputRef.current?.click()}>
+              Choose files
             </button>
-            <button type="button" className="ghost-btn" onClick={onAddDemo}>
-              <IconSparkle size={15} /> Generate a demo track
+            <button type="button" className="btn btn--ghost" onClick={onDemo}>
+              <IconBolt size={16} /> Generate demo track
             </button>
           </div>
         </div>
-      ) : (
-        <ul className="lib-list">
-          {tracks.map((track, index) => {
-            const artistId = `local:${track.id}`;
-            const playing = playingId === artistId;
-            return (
-              <li className={`lib-row ${playing ? "is-playing" : ""}`} key={track.id}>
-                <span className="lib-index">{String(index + 1).padStart(2, "0")}</span>
-                <button
-                  type="button"
-                  className="lib-play"
-                  onClick={() => onPlay(track)}
-                  aria-label={playing ? `Pause ${track.title}` : `Play ${track.title}`}
-                >
-                  {playing ? <IconPause size={15} /> : <IconPlay size={15} />}
-                </button>
-                <span className="lib-text">
-                  <strong>{track.title}</strong>
-                  <em>
-                    {track.artist || "Unknown artist"}
-                    {track.album ? ` · ${track.album}` : ""}
-                  </em>
-                </span>
-                <span className="lib-duration">{formatDuration(track.duration)}</span>
-                <span className="lib-size">{formatBytes(track.size)}</span>
-                <button
-                  type="button"
-                  className="lib-delete"
-                  onClick={() => onDelete(track.id)}
-                  aria-label={`Remove ${track.title} from your library`}
-                >
-                  <IconTrash size={15} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+        <input
+          ref={inputRef}
+          type="file"
+          accept={ACCEPT}
+          multiple
+          hidden
+          onChange={(event) => {
+            pick(event.target.files);
+            event.target.value = "";
+          }}
+        />
+      </section>
 
-      {tracks.length > 0 && (
-        <div className="lib-footer">
-          <button type="button" className="primary-btn primary-btn--sm" onClick={onUseInDeck}>
-            {deckIsLocal ? <IconDisc size={15} /> : <IconSparkle size={15} />}
-            {deckIsLocal ? "Back to your library deck" : "Include in the deck"}
-            <IconArrowRight size={15} />
-          </button>
-          <button type="button" className="ghost-btn" onClick={onAddDemo}>
-            <IconSparkle size={15} /> Generate a demo track
-          </button>
-          <button type="button" className="ghost-btn" onClick={onDiscover}>
-            <IconDisc size={15} /> Discover the long tail
-          </button>
+      {uploading && (
+        <div className="upload-bar">
+          <div className="upload-fill" style={{ width: `${(uploading.done / Math.max(1, uploading.total)) * 100}%` }} />
+          <span>
+            Importing {Math.min(uploading.done + 1, uploading.total)} of {uploading.total}…
+          </span>
         </div>
       )}
-    </section>
+
+      <section className="panel">
+        <header className="panel-head panel-head--wrap">
+          <h2>
+            <IconDisc size={16} /> Your library
+            <span className="count">{tracks.length}</span>
+          </h2>
+          <div className="lib-tools">
+            <span className="lib-size">
+              {tracks.length ? `${formatBytes(totalBytes)} on disk` : "No files yet"}
+            </span>
+            <label className="search">
+              <IconSearch size={15} />
+              <input
+                type="search"
+                placeholder="Search title, artist, album"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Search library"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label="Clear search">
+                  <IconX size={13} />
+                </button>
+              )}
+            </label>
+          </div>
+        </header>
+
+        {tracks.length === 0 ? (
+          <div className="lib-empty">
+            <p>Your library is empty.</p>
+            <p className="muted">
+              Add MP3, M4A, FLAC, WAV, OGG or Opus files. They play directly from this machine.
+            </p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="lib-empty">
+            <p>No song matches “{query}”.</p>
+          </div>
+        ) : (
+          <ul className="lib-list">
+            {filtered.map((track) => (
+              <li key={track.id} className={`lib-row ${track.id === currentId ? "is-current" : ""}`}>
+                <button type="button" className="lib-main" onClick={() => onPlay(track.id)}>
+                  <span className="lib-art">
+                    <CoverArt seed={track.id} variant="thumb" />
+                    <span className="lib-play">
+                      <IconPlay size={14} />
+                    </span>
+                  </span>
+                  <span className="lib-text">
+                    <span className="lib-title">{track.title}</span>
+                    <span className="lib-sub">
+                      {track.artist || "Unknown artist"}
+                      {track.album ? ` · ${track.album}` : ""}
+                      {track.genre ? ` · ${track.genre}` : ""}
+                    </span>
+                  </span>
+                  <span className="lib-meta">
+                    <span>{formatClock(track.durationMs)}</span>
+                    <span className="lib-bytes">{formatBytes(track.size)}</span>
+                  </span>
+                </button>
+                <div className="lib-actions">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => onEnqueue(track.id)}
+                    aria-label={`Add ${track.title} to queue`}
+                    title="Add to queue"
+                  >
+                    <IconPlus size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn--danger"
+                    onClick={() => onDelete(track.id)}
+                    aria-label={`Delete ${track.title}`}
+                    title="Delete from library"
+                  >
+                    <IconTrash size={16} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

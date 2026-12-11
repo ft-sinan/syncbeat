@@ -3,22 +3,22 @@ import "./globals.css";
 import { OfflineBoot } from "@/components/OfflineBoot";
 
 export const metadata: Metadata = {
-  title: "SyncBeat — swipe to find your next favourite artist",
+  title: "SyncBeat — one soundsystem, every device",
   description:
-    "A swipe-first music discovery app for the long tail: emerging artists, live in-browser previews, a taste profile that learns, shared rooms, drops and a weekly recap.",
+    "Play the music stored on your own computer in perfect sync on every phone, tablet and laptop on your Wi-Fi. Sleep timer, per-speaker volume, no accounts, no internet.",
   applicationName: "SyncBeat",
   manifest: "/manifest.webmanifest",
-  keywords: ["music discovery", "emerging artists", "swipe", "playlists", "SyncBeat"],
+  keywords: ["multi-room audio", "synced playback", "local music", "offline", "speakers", "SyncBeat"],
   openGraph: {
-    title: "SyncBeat — swipe to find your next favourite artist",
+    title: "SyncBeat — one soundsystem, every device",
     description:
-      "Swipe through emerging artists, hear a live preview of every one, and watch your taste profile draw itself.",
+      "Your own music library, streamed to every browser on the LAN at the same millisecond. No accounts, no cloud.",
     type: "website",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#07060b",
+  themeColor: "#060708",
   width: "device-width",
   initialScale: 1,
 };

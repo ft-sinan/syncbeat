@@ -1,20 +1,30 @@
-export const compact = (n: number) => {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(".0", "")}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1).replace(".0", "")}k`;
-  return `${n}`;
-};
+export function formatBytes(bytes: number): string {
+  if (!bytes) return "0 KB";
+  const mb = bytes / 1024 / 1024;
+  if (mb < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
+}
 
-export const initials = (name: string) =>
-  name
+/** 214 -> "3:34" */
+export function formatDuration(seconds: number): string {
+  if (!seconds || !Number.isFinite(seconds) || seconds < 0) return "—";
+  const total = Math.floor(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+/** Milliseconds -> "3:34", used for playheads. */
+export function formatClock(ms: number): string {
+  return formatDuration(Math.max(0, ms) / 1000);
+}
+
+export function initials(text: string): string {
+  return text
     .replace(/&/g, "")
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
+    .map((word) => word[0]?.toUpperCase() ?? "")
     .join("");
-
-export const timeLabel = (ms: number) => {
-  const mins = Math.floor(ms / 60000);
-  const secs = Math.floor((ms % 60000) / 1000);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-};
+}

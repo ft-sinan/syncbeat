@@ -1,7 +1,7 @@
 /* SyncBeat offline shell.
    Cache-first for same-origin assets, network-first for navigations with a
    cached fallback, so the app opens with the network switched off. */
-const CACHE = "syncbeat-shell-v2";
+const CACHE = "syncbeat-shell-v3";
 const CORE = ["./", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -30,6 +30,9 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // The library API and the sync socket always need the live server.
+  if (url.pathname.startsWith("/api/") || url.pathname === "/ws") return;
 
   // Navigations: try the network, fall back to the cached shell.
   if (request.mode === "navigate") {
