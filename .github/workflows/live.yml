@@ -12,6 +12,10 @@ on:
       - '.github/workflows/live.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+  checks: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -72,3 +76,18 @@ jobs:
           name: syncbeat-live-apk
           path: live/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+
+      # A stable download URL the phones can hit without signing in to GitHub.
+      - name: Publish to the live-latest release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/arena/eaf77be5-syncbeat'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          apk=$(find live/app/build/outputs/apk -name '*.apk' | head -n 1)
+          cp "$apk" syncbeat-live.apk
+          gh release view live-latest >/dev/null 2>&1 || gh release create live-latest \
+            --title "SyncBeat Live" \
+            --notes "Native sync engine (app.syncbeat.live). Install on the host and on every speaker."
+          gh release upload live-latest syncbeat-live.apk --clobber
+          echo "- download: https://github.com/${{ github.repository }}/releases/download/live-latest/syncbeat-live.apk" >> "$GITHUB_STEP_SUMMARY"
