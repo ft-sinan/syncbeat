@@ -31,6 +31,27 @@ Nothing from SoundSeeder, and no Snapcast code — this is not a Snapcast fork.
 Clock quality is the whole trick: half an RTT of error on a clean hotspot is well under a
 millisecond, and the lowest-RTT sample rejects the jittery ones.
 
+## Source screen (SoundSeeder-style layout)
+
+The first screen is a source picker, laid out like the player this project is measured against:
+
+| Row | What it does here |
+| --- | --- |
+| **Last Playlist** | the persisted queue (`N songs`), tapping it starts hosting |
+| **Internal Memory** | the phone's MediaStore library — tabs `SONGS`, `ALBUMS`, `ARTISTS`, `FOLD`, `PLAYLISTS` |
+| **Network Devices** | not implemented (no DLNA/UPnP in this build) |
+| **HTTP Stream** | not implemented (a live URL cannot be handed a host-clock stamp) |
+| **Online Radio** | not implemented; playback is offline by design |
+| **Speaker Mode → Connect to Player** | the join screen (NSD, QR, manual address) |
+| player bar (bottom) | `Not connected` / `Hosting · N phones · title` / `Speaker · host · offset` |
+
+The library is read straight from `MediaStore.Audio` with `READ_MEDIA_AUDIO`
+(`READ_EXTERNAL_STORAGE` up to API 32), so no index service, no scan dialog, nothing uploaded. Tap any
+song, album, artist or folder to queue it — the first tap starts hosting so playback is one more tap
+away. `PLAYLISTS` holds **Last Playlist** (current queue), **Last added** (newest 100 files by
+`DATE_ADDED`) and **Import an .m3u playlist**, which resolves entries against the library by absolute
+path first and file name second, so a playlist copied from another phone still finds most of its songs.
+
 ## Protocol (v1)
 
 | Type | Dir | Payload |
