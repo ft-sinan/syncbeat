@@ -227,6 +227,9 @@ class ClientEngine(
     }
 
     private fun pingLoop() {
+        // Three quick pings on join so audio can start within half a second,
+        // then a steady 2.5 s cadence to track drift.
+        var sent = 0
         while (running) {
             val out = output ?: return
             try {
@@ -238,8 +241,9 @@ class ClientEngine(
             } catch (error: Throwable) {
                 return
             }
+            sent += 1
             try {
-                Thread.sleep(2500)
+                Thread.sleep(if (sent < 3) 250L else 2500L)
             } catch (interrupted: InterruptedException) {
                 return
             }
