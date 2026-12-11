@@ -83,9 +83,14 @@ class Ui(private val activity: Activity) {
 
     /* ------------------------------------------------------------ containers */
 
-    fun column(): LinearLayout = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-    }
+    fun column(paddingTopDp: Int = 0, paddingBottomDp: Int = 0): LinearLayout =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            clipToPadding = false
+            if (paddingTopDp > 0 || paddingBottomDp > 0) {
+                setPadding(dp(18), dp(paddingTopDp), dp(18), dp(paddingBottomDp))
+            }
+        }
 
     fun row(gravity: Int = Gravity.CENTER_VERTICAL): LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
