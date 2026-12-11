@@ -147,9 +147,9 @@ class MainActivity : Activity() {
         val body = ui.column(26, 30)
         scroll.addView(
             body,
-            ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
             )
         )
         content.removeAllViews()
