@@ -1,64 +1,69 @@
 package app.syncbeat.speaker;
 
 import android.app.Activity;
-import android.content.Context;
-import android.content.SharedPreferences;
+import android.content.Intent;
 import android.graphics.Color;
-import android.net.nsd.NsdManager;
-import android.net.nsd.NsdServiceInfo;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
+
 /**
- * SyncBeat speaker: a thin, offline WebView client for the LAN player.
+ * SyncBeat on Android, with no computer involved.
  *
- * The music library and the sync clock live on the computer running
- * scripts/server.mjs. This app finds that machine with mDNS (or a typed
- * address), then loads the same player every browser gets — so the phone is a
- * speaker and a remote, exactly like SoundSeeder's speaker app.
+ * One phone hosts: it runs {@link SyncServer} (bundled web app + music library +
+ * room API) and advertises itself with NSD. Every other phone finds the group by
+ * name and loads the same player in its WebView — so the whole product is
+ * "open the app, press Host", no IP addresses anywhere.
  */
 @SuppressWarnings("deprecation")
 public class MainActivity extends Activity {
 
-    private static final String PREFS = "syncbeat";
-    private static final String KEY_URL = "server_url";
-    private static final int DEFAULT_PORT = 4173;
+    private static final int REQUEST_FILES = 1001;
     private static final String BACKGROUND = "#060708";
 
     private WebView web;
     private FrameLayout root;
-    private LinearLayout setup;
-    private EditText address;
-    private TextView status;
-    private SharedPreferences prefs;
+    private LinearLayout panel;
+    private TextView statusView;
+    private Button hostButton;
+    private Button lookButton;
+    private Button leaveButton;
+    private Button backButton;
+
+    private SyncServer server;
+    private Nsd nsd;
+    private ValueCallback<Uri[]> fileCallback;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private NsdManager nsd;
-    private NsdManager.DiscoveryListener discovery;
-    private boolean loaded = false;
-    private long lastBack = 0L;
+
+    private boolean hosting;
+    private boolean joined;
+    private boolean autoJoin = true;
+    private long lastBack;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor(BACKGROUND));
@@ -70,25 +75,39 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " SyncBeatSpeaker/1.0");
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
+        settings.setUserAgentString(settings.getUserAgentString() + " SyncBeatSpeaker/2.0");
+
         web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return false;
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                loaded = true;
-                hideSetup();
-            }
-
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    loaded = false;
-                    showSetup("Could not reach " + request.getUrl().getHost()
-                            + ". Check that the computer running SyncBeat is awake and on this network.");
+                    showPanel(hosting
+                            ? "The local player stopped answering. Press Host from this phone to restart it."
+                            : "Lost contact with the group. Press Look again to find it.");
+                }
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(
+                    WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) {
+                    fileCallback.onReceiveValue(null);
+                }
+                fileCallback = callback;
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("audio/*");
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "Add music"), REQUEST_FILES);
+                    return true;
+                } catch (Exception error) {
+                    fileCallback = null;
+                    return false;
                 }
             }
         });
@@ -97,257 +116,271 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
-        String saved = prefs.getString(KEY_URL, null);
-        if (saved != null) {
-            load(saved);
-        } else {
-            discover();
-        }
-    }
+        buildPanel();
 
-    /* ------------------------------------------------------------------ load */
+        nsd = new Nsd(this);
+        nsd.discover(new Nsd.PeerListener() {
+            @Override
+            public void onPeers(List<Nsd.Peer> peers) {
+                if (peers.isEmpty()) {
+                    return;
+                }
+                if (autoJoin && !hosting && !joined) {
+                    join(peers.get(0));
+                } else if (panel.getVisibility() == View.VISIBLE && !hosting && !joined) {
+                    statusView.setText("Found " + peers.get(0).name + ". Tap it below to join.");
+                    lookButton.setText("Join " + peers.get(0).name);
+                }
+            }
+        });
 
-    private void load(String url) {
-        loaded = false;
-        web.loadUrl(url);
+        showPanel("Looking for phones running SyncBeat nearby\u2026");
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (!loaded) {
-                    showSetup("Still connecting\u2026 make sure this phone is on the same Wi-Fi or hotspot "
-                            + "as the computer running SyncBeat.");
+                autoJoin = false;
+                if (!joined && !hosting) {
+                    lookAgain();
                 }
             }
-        }, 12000);
+        }, 2600);
     }
 
-    /* --------------------------------------------------------------- mDNS */
-
-    private void discover() {
-        try {
-            nsd = (NsdManager) getSystemService(Context.NSD_SERVICE);
-            discovery = new NsdManager.DiscoveryListener() {
-                @Override
-                public void onDiscoveryStarted(String serviceType) {
-                }
-
-                @Override
-                public void onServiceFound(NsdServiceInfo service) {
-                    if (!service.getServiceType().contains("_syncbeat._tcp")) {
-                        return;
-                    }
-                    try {
-                        nsd.resolveService(service, new NsdManager.ResolveListener() {
-                            @Override
-                            public void onResolveFailed(NsdServiceInfo info, int errorCode) {
-                            }
-
-                            @Override
-                            public void onServiceResolved(NsdServiceInfo info) {
-                                if (info.getHost() == null) {
-                                    return;
-                                }
-                                final String url = "http://" + info.getHost().getHostAddress()
-                                        + ":" + info.getPort() + "/";
-                                runOnUiThread(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        if (!loaded) {
-                                            save(url);
-                                            load(url);
-                                        }
-                                    }
-                                });
-                            }
-                        });
-                    } catch (Throwable ignored) {
-                        // resolution is best effort
-                    }
-                }
-
-                @Override
-                public void onServiceLost(NsdServiceInfo service) {
-                }
-
-                @Override
-                public void onDiscoveryStopped(String serviceType) {
-                }
-
-                @Override
-                public void onStartDiscoveryFailed(String serviceType, int errorCode) {
-                }
-
-                @Override
-                public void onStopDiscoveryFailed(String serviceType, int errorCode) {
-                }
-            };
-            nsd.discoverServices("_syncbeat._tcp", NsdManager.PROTOCOL_DNS_SD, discovery);
-        } catch (Throwable ignored) {
-            // fall through to manual entry
-        }
-
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (!loaded && prefs.getString(KEY_URL, null) == null) {
-                    showSetup("No SyncBeat player found on this network yet. Type the address the "
-                            + "computer printed when it started.");
-                }
-            }
-        }, 4000);
-    }
-
-    private void stopDiscovery() {
-        if (nsd != null && discovery != null) {
-            try {
-                nsd.stopServiceDiscovery(discovery);
-            } catch (Throwable ignored) {
-                // already stopped
-            }
-            discovery = null;
-        }
-    }
-
-    /* -------------------------------------------------------------- setup */
+    /* ------------------------------------------------------------------ panel */
 
     private int dp(int value) {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
     }
 
-    private void showSetup(String message) {
-        if (setup == null) {
-            buildSetup();
-        }
-        status.setText(message);
-        String saved = prefs.getString(KEY_URL, null);
-        if (address.getText().length() == 0 && saved != null) {
-            address.setText(saved);
-        }
-        setup.setVisibility(View.VISIBLE);
-        setup.bringToFront();
-    }
-
-    private void buildSetup() {
-        setup = new LinearLayout(this);
-        setup.setOrientation(LinearLayout.VERTICAL);
-        setup.setGravity(Gravity.CENTER_VERTICAL);
-        setup.setPadding(dp(28), dp(28), dp(28), dp(28));
-        setup.setBackgroundColor(Color.parseColor(BACKGROUND));
+    private void buildPanel() {
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER_VERTICAL);
+        panel.setPadding(dp(28), dp(28), dp(28), dp(28));
+        panel.setBackgroundColor(Color.parseColor(BACKGROUND));
+        panel.setClickable(true);
 
         TextView title = new TextView(this);
-        title.setText("SyncBeat speaker");
+        title.setText("SyncBeat");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        setup.addView(title);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        panel.addView(title);
 
-        TextView help = new TextView(this);
-        help.setText("Open SyncBeat on the computer that holds your music, then type the address it "
-                + "printed on startup. Same Wi-Fi or mobile hotspot, no internet needed.");
-        help.setTextColor(Color.parseColor("#9AA5A0"));
-        help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        help.setPadding(0, dp(10), 0, dp(18));
-        setup.addView(help);
+        TextView intro = new TextView(this);
+        intro.setText("Your music on every phone, tablet or speaker in the room \u2014 in sync. "
+                + "One phone hosts, the others find it automatically.");
+        intro.setTextColor(Color.parseColor("#9AA5A0"));
+        intro.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        intro.setPadding(0, dp(10), 0, dp(22));
+        panel.addView(intro);
 
-        address = new EditText(this);
-        address.setSingleLine(true);
-        address.setHint("http://192.168.1.20:4173/");
-        address.setHintTextColor(Color.parseColor("#5D6663"));
-        address.setTextColor(Color.WHITE);
-        address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        setup.addView(address, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        Button connect = new Button(this);
-        connect.setText("Connect");
-        connect.setAllCaps(false);
-        connect.setOnClickListener(new View.OnClickListener() {
+        hostButton = new Button(this);
+        hostButton.setText("Host from this phone");
+        hostButton.setAllCaps(false);
+        hostButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                String url = normalize(address.getText().toString());
-                if (url.isEmpty()) {
-                    status.setText("Type an address first, for example 192.168.1.20:4173");
-                    return;
-                }
-                address.setText(url);
-                save(url);
-                hideSetup();
-                load(url);
+                host();
             }
         });
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        buttonParams.topMargin = dp(8);
-        setup.addView(connect, buttonParams);
+        panel.addView(hostButton, buttonParams());
 
-        status = new TextView(this);
-        status.setTextColor(Color.parseColor("#C6FF5C"));
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        status.setPadding(0, dp(16), 0, 0);
-        setup.addView(status);
+        lookButton = new Button(this);
+        lookButton.setText("Look again");
+        lookButton.setAllCaps(false);
+        lookButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                lookAgain();
+            }
+        });
+        panel.addView(lookButton, buttonParams());
 
-        root.addView(setup, new FrameLayout.LayoutParams(
+        backButton = new Button(this);
+        backButton.setText("Back to the player");
+        backButton.setAllCaps(false);
+        backButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                hidePanel();
+            }
+        });
+        panel.addView(backButton, buttonParams());
+
+        leaveButton = new Button(this);
+        leaveButton.setText("Leave the group");
+        leaveButton.setAllCaps(false);
+        leaveButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                leave();
+            }
+        });
+        panel.addView(leaveButton, buttonParams());
+
+        statusView = new TextView(this);
+        statusView.setTextColor(Color.parseColor("#C6FF5C"));
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        statusView.setPadding(0, dp(18), 0, 0);
+        panel.addView(statusView);
+
+        TextView footnote = new TextView(this);
+        footnote.setText("Phones find each other over Wi-Fi or a mobile hotspot. "
+                + "No internet, no accounts, no addresses to type.");
+        footnote.setTextColor(Color.parseColor("#5D6663"));
+        footnote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        footnote.setPadding(0, dp(14), 0, 0);
+        panel.addView(footnote);
+
+        updateButtons();
+        root.addView(panel, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        setup.setOnClickListener(new View.OnClickListener() {
+    }
+
+    private LinearLayout.LayoutParams buttonParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(6);
+        return params;
+    }
+
+    private void updateButtons() {
+        if (hostButton == null) {
+            return;
+        }
+        hostButton.setVisibility(hosting ? View.GONE : View.VISIBLE);
+        lookButton.setVisibility(hosting || joined ? View.GONE : View.VISIBLE);
+        backButton.setVisibility(hosting || joined ? View.VISIBLE : View.GONE);
+        leaveButton.setVisibility(hosting || joined ? View.VISIBLE : View.GONE);
+    }
+
+    private void showPanel(String message) {
+        if (statusView != null) {
+            statusView.setText(message);
+        }
+        updateButtons();
+        panel.setVisibility(View.VISIBLE);
+        panel.bringToFront();
+    }
+
+    private void hidePanel() {
+        panel.setVisibility(View.GONE);
+    }
+
+    /* ---------------------------------------------------------------- actions */
+
+    private void host() {
+        try {
+            if (server == null) {
+                server = new SyncServer(this);
+            }
+            int port = server.start();
+            nsd.register("SyncBeat \u00b7 " + Build.MODEL, port);
+            hosting = true;
+            joined = true;
+            autoJoin = false;
+            hidePanel();
+            web.loadUrl("http://127.0.0.1:" + port + "/");
+            Toast.makeText(this, "Hosting this phone\u2019s music", Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            showPanel("Could not start the player on this phone: " + error.getMessage());
+        }
+    }
+
+    private void join(Nsd.Peer peer) {
+        joined = true;
+        autoJoin = false;
+        nsd.stopDiscovery();
+        hidePanel();
+        web.loadUrl("http://" + peer.host + ":" + peer.port + "/");
+        Toast.makeText(this, "Joined " + peer.name, Toast.LENGTH_SHORT).show();
+    }
+
+    private void lookAgain() {
+        List<Nsd.Peer> peers = nsd.peers();
+        if (!peers.isEmpty()) {
+            join(peers.get(0));
+            return;
+        }
+        statusView.setText("No group found yet. Put both phones on the same Wi-Fi or hotspot, "
+                + "or host from this phone.");
+        nsd.stopDiscovery();
+        nsd.discover(new Nsd.PeerListener() {
             @Override
-            public void onClick(View view) {
-                // swallow taps so the page underneath does not receive them
+            public void onPeers(List<Nsd.Peer> found) {
+                if (!found.isEmpty() && !hosting && !joined) {
+                    join(found.get(0));
+                }
             }
         });
     }
 
-    private void hideSetup() {
-        if (setup != null) {
-            setup.setVisibility(View.GONE);
+    private void leave() {
+        if (server != null) {
+            server.stop();
         }
-        stopDiscovery();
+        nsd.stopDiscovery();
+        nsd.unregister();
+        hosting = false;
+        joined = false;
+        web.loadUrl("about:blank");
+        showPanel("Left the group. Host from this phone, or look for another one.");
     }
 
-    private void save(String url) {
-        prefs.edit().putString(KEY_URL, url).apply();
-    }
+    /* --------------------------------------------------------------- webview */
 
-    /** Accepts "192.168.1.20", "192.168.1.20:4173", "http://host/" and friends. */
-    private String normalize(String raw) {
-        String value = raw == null ? "" : raw.trim();
-        if (value.isEmpty()) {
-            return "";
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != REQUEST_FILES) {
+            super.onActivityResult(request, result, data);
+            return;
         }
-        if (!value.startsWith("http://") && !value.startsWith("https://")) {
-            value = "http://" + value;
+        if (fileCallback == null) {
+            return;
         }
-        if (!value.endsWith("/")) {
-            value = value + "/";
-        }
-        int schemeEnd = value.indexOf("://") + 3;
-        int slash = value.indexOf('/', schemeEnd);
-        String authority = value.substring(schemeEnd, slash);
-        if (authority.indexOf(':') < 0) {
-            value = value.substring(0, slash) + ":" + DEFAULT_PORT + value.substring(slash);
-        }
-        return value;
-    }
 
-    /* --------------------------------------------------------------- output */
+        Uri[] uris = null;
+        if (result == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int count = data.getClipData().getItemCount();
+                uris = new Uri[count];
+                for (int i = 0; i < count; i += 1) {
+                    uris[i] = data.getClipData().getItemAt(i).getUri();
+                }
+            } else if (data.getData() != null) {
+                uris = new Uri[]{data.getData()};
+            }
+        }
+        fileCallback.onReceiveValue(uris);
+        fileCallback = null;
+    }
 
     @Override
     public void onBackPressed() {
-        if (setup != null && setup.getVisibility() == View.VISIBLE) {
-            finish();
+        if (panel.getVisibility() == View.VISIBLE) {
+            if (hosting || joined) {
+                hidePanel();
+            } else {
+                finish();
+            }
             return;
         }
+
         long now = System.currentTimeMillis();
         if (now - lastBack < 2000) {
-            showSetup("Server settings. Current address is above.");
+            showPanel(hosting ? "Hosting. Other phones join automatically." : "Connected to a group.");
+            lastBack = 0;
             return;
         }
         lastBack = now;
+
         if (web != null && web.canGoBack()) {
             web.goBack();
             return;
         }
-        Toast.makeText(this, "Press back again for server settings", Toast.LENGTH_SHORT).show();
+
+        Toast.makeText(this, "Press back again for SyncBeat settings", Toast.LENGTH_SHORT).show();
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -360,7 +393,13 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        stopDiscovery();
+        if (nsd != null) {
+            nsd.release();
+        }
+        if (server != null && isFinishing()) {
+            server.stop();
+            server = null;
+        }
         if (web != null) {
             root.removeView(web);
             web.destroy();

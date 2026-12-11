@@ -1,11 +1,15 @@
 # SyncBeat
 
-A local, offline, multi-room music player for the browser — the idea behind SoundSeeder
-(`com.kattwinkel.android.soundseeder.player`) rebuilt as a web app you run on your own machine.
+A local, offline, multi-room music player — the idea behind SoundSeeder
+(`com.kattwinkel.android.soundseeder.player`), built twice from one codebase:
 
-One computer keeps the music and the clock. Every phone, tablet and laptop on the same Wi-Fi opens
-the address in its browser and becomes another speaker. Press play once: they all start on the same
-millisecond, and they all keep following the same clock through pauses, seeks and track changes.
+| You have | What you run | How devices join |
+| --- | --- | --- |
+| **Phones only** | The SyncBeat Android app | Open it, press **Host from this phone**. Other phones open the app and find the group by itself. No computer, no IP addresses. |
+| **A computer** | `npm run dev` or `npm run start` | Other devices open the address it prints (or scan the QR code) in a browser. |
+
+Either way one device keeps the music and the clock, everyone else follows it. Press play once: every
+speaker starts on the same millisecond and stays there through pauses, seeks and track changes.
 
 - **Your files, your disk.** Songs are imported into a library folder on the machine running SyncBeat
   and streamed over the LAN with HTTP range requests. Nothing is uploaded anywhere.
@@ -35,47 +39,51 @@ The server prints the addresses to open on other devices at boot:
 
 ---
 
-## A real Android APK
+## The Android app
 
-`android/` is a small native **speaker client** for Android 7+ — the equivalent of SoundSeeder's
-speaker app. It is a full-screen WebView pointed at your SyncBeat server, with:
+`android/` is the whole product on a phone, not a thin client: the APK bundles this repo's web player
+(`npm run build` output, copied into `assets/web` by Gradle) **and** a small server written in plain
+Java — `SyncServer`/`Room`/`Library` — that stores the music, streams it, and runs the same room API
+the browser build talks to.
 
-- mDNS auto-discovery (`_syncbeat._tcp`, advertised by `scripts/server.mjs`) so the phone finds the
-  computer without anyone typing an IP,
-- a native address screen if discovery fails (and on double-back if the server moves),
-- screen-keep-awake while it is open, cleartext HTTP + WebSocket allowed for LAN use,
-- no libraries at all: framework `WebView` + `NsdManager`, so the APK is ~1 MB.
-
-The library and the clock stay on the computer; the phone plays and controls — same split as the
-browser version. If you want the phone to *hold* the music too, run `scripts/server.mjs` on that phone
-with Termux and point the app at `http://127.0.0.1:4173/`.
+- **Host from this phone** starts a `ServerSocket` on port 4173 (next free port if taken), points the
+  WebView at `http://127.0.0.1:<port>/`, and advertises `_syncbeat._tcp` over Android's NSD.
+- **Other phones** open the app, browse for `_syncbeat._tcp`, and join by service name. Nobody types
+  an IP; if a group is already up when the app opens, it joins automatically.
+- **Music** comes from the system file picker (`<input type="file">` in the web UI is wired to
+  `ACTION_GET_CONTENT`), is copied into the app's private storage, and is served with HTTP range
+  requests. Files never leave the phone except as local audio streams.
+- **Sync** works over the same HTTP routes with the client's polling transport: the phone stamps every
+  state with `serverTime`, each device estimates its offset, and drift is corrected by playbackRate
+  nudges. (There is no WebSocket server in the APK — the hosted page sets
+  `window.__SYNCBEAT_TRANSPORT__ = 'http'` so the client skips straight to polling.)
 
 ### Download
 
-A debug-signed APK is built by `.github/workflows/android.yml` on every change to `android/` and
-mirrored to a rolling pre-release:
+Every build of this repo is published here (debug-signed APK, `app.syncbeat.speaker`):
 
-**https://github.com/ft-sinan/syncbeat/releases/download/apk-latest/syncbeat-speaker.apk**
+**https://github.com/ft-sinan/syncbeat/releases/download/apk-latest/syncbeat-android.apk**
 
-`app.syncbeat.speaker` · 16 KB · minSdk 24 (Android 7) · targetSdk 34 · debug key
-(`CN=Android Debug`). The release notes carry the build's own `aapt` badging, `apksigner` result and
-sha256, so the file can be checked before installing.
-
-Install on the phone: open the link, allow "install unknown apps" for the browser or file manager,
-then open the APK. On first launch it looks for the server over mDNS; if it cannot find it, type the
-address the computer printed (for example `192.168.1.20:4173`).
+The release notes carry the build's own `aapt` badging, `apksigner` result and sha256 so the file can
+be checked before installing. Sideload it: allow "install unknown apps" for the browser or file
+manager, then open the APK. Play Store listings need your own keystore.
 
 ### Build it yourself
 
-Open `android/` in Android Studio and press Run, or:
+Open `android/` in Android Studio (it bundles `../out` automatically if you ran `npm run build`), or:
 
 ```bash
-gh workflow run android.yml --ref main     # or Actions tab → Android APK → Run workflow
-gh run download -n syncbeat-speaker-apk    # -> app-debug.apk
+gh workflow run android.yml --ref main     # Actions tab → Android APK → Run workflow
+gh run download -n syncbeat-apk            # -> app-debug.apk
 ```
 
-Play Store listings need your own keystore; the CI build signs with the debug key on purpose so it
-installs without setup.
+### Limits worth knowing
+
+- Playback lives in the WebView, so Android may pause it when the app is fully backgrounded. Keep the
+  app open (the screen stays awake while it is), or use the browser version on a laptop for long
+  sessions. A foreground media service would be the next step.
+- Discovery uses NSD/mDNS. A hotspot with client isolation, or a network that blocks multicast, will
+  hide the host; that is the only case where the phones cannot see each other.
 
 ## How it works
 
@@ -163,7 +171,10 @@ and probes the real duration), so the server never has to decode audio.
 
 | Path                | What it is                                                                |
 | ------------------- | ------------------------------------------------------------------------- |
-| `scripts/server.mjs`| App server + library API + WebSocket sync hub                              |
+| `scripts/server.mjs`| Computer-side server: app files + library API + WebSocket sync hub         |
+| `android/…/SyncServer.java` | The same server on the phone (HTTP + range streaming + room API)    |
+| `android/…/Room.java` | Room clock, queue, volumes, sleep timer, ported from `server.mjs`       |
+| `android/…/Nsd.java` | `_syncbeat._tcp` advertising and discovery, so phones join by name       |
 | `lib/sync.ts`       | `SyncClient`: socket, reconnect, clock offset, commands                    |
 | `lib/player.ts`     | `SyncPlayer`: the `<audio>` element, drift correction, autoplay unlock     |
 | `lib/metadata.ts`   | ID3v2 reader, filename fallback, duration probe                            |

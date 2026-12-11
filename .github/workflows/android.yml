@@ -1,23 +1,41 @@
 name: Android APK
 
-# Builds the "SyncBeat speaker" Android client (android/) on GitHub's runners,
-# which ship with the Android SDK. The APK is a WebView shell around the LAN
-# player, so it needs no internet to run — just the same Wi-Fi as the server.
+# Builds "SyncBeat" for Android from this repo: the web player (npm run build)
+# is bundled into the APK, and the app itself hosts it on the phone with a music
+# library and the room API. Runs on GitHub's runners, which have the Android SDK.
 on:
   workflow_dispatch:
   push:
     paths:
       - "android/**"
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "next.config.ts"
       - ".github/workflows/android.yml"
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Build the web player
+        run: |
+          npm ci
+          npm run build
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -37,7 +55,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: gradle --no-daemon --console=plain assembleDebug
+        run: gradle --no-daemon --console=plain assembleDebug 2>&1 | tee ../build.log
 
       - name: Report and verify APK
         working-directory: android
@@ -48,14 +66,13 @@ jobs:
             echo "| check | value |"
             echo "| --- | --- |"
             echo "| size | $(du -h "$APK" | cut -f1) |"
-            echo "| min / target SDK | 24 / 34 |"
             echo ""
             echo '```'
-            unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.dex|resources.arsc"
+            unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.dex|resources.arsc|assets/web/index.html" | head
             echo
             "$BT/aapt" dump badging "$APK" | grep -E "^package:|launchable-activity:|sdkVersion|targetSdkVersion"
             echo
-            "$BT/apksigner" verify --print-certs "$APK" | head -6
+            "$BT/apksigner" verify --print-certs "$APK" | head -4
             echo
             sha256sum "$APK"
             echo '```'
@@ -65,32 +82,32 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: syncbeat-speaker-apk
+          name: syncbeat-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 90
 
-      # A stable download link, since run artifacts need a GitHub login and
-      # expire. One rolling pre-release is replaced on every build.
       - name: Publish APK release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           {
-            echo "Debug-signed Android speaker client for the local SyncBeat multi-room player."
-            echo "Built from commit ${{ github.sha }}. Sideload it — this is not a Play Store build."
+            echo "The all-in-one SyncBeat app: it hosts your phone's music, advertises the group on the"
+            echo "LAN, and joins another phone's group automatically. No computer, no IP addresses."
             echo ""
-            echo "Install: download the APK on the phone, allow \"install unknown apps\" for your"
-            echo "browser or file manager, then open it. On first launch it looks for the SyncBeat"
-            echo "server on the same Wi-Fi or hotspot."
+            echo "Built from commit ${{ github.sha }}. Debug-signed: sideload it."
+            echo ""
+            echo "1. Install on the phone that has your music and press **Host from this phone**."
+            echo "2. Install on the other phones; they find the group and join on their own."
+            echo "3. Add music on the host from the Library tab (files stay on that phone)."
             echo ""
             cat apk-notes.md
           } > release-notes.md
 
           if ! gh release view apk-latest >/dev/null 2>&1; then
             gh release create apk-latest \
-              --title "SyncBeat speaker APK" \
+              --title "SyncBeat for Android" \
               --notes-file release-notes.md \
               --prerelease \
               --target "${{ github.sha }}"
@@ -98,5 +115,19 @@ jobs:
             gh release edit apk-latest --notes-file release-notes.md
           fi
 
-          cp "$APK" syncbeat-speaker.apk
-          gh release upload apk-latest syncbeat-speaker.apk --clobber
+          cp "$APK" syncbeat-android.apk
+          gh release upload apk-latest syncbeat-android.apk --clobber
+          gh release upload apk-latest syncbeat-speaker.apk --clobber 2>/dev/null || true
+
+      # Run logs live on Azure blob storage, which the coding sandbox cannot
+      # read, so a failed build explains itself through an issue instead.
+      - name: Publish build log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BODY="$(tail -c 12000 build.log 2>/dev/null || echo 'no build log captured')"
+          printf '%s\n' "$BODY" > failure.log
+          gh issue create \
+            --title "Android build failed on ${{ github.sha }}" \
+            --body-file failure.log || true

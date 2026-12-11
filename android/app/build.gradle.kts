@@ -10,8 +10,8 @@ android {
         applicationId = "app.syncbeat.speaker"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     buildTypes {
@@ -34,3 +34,16 @@ android {
 
 // No libraries: the whole speaker client is framework WebView + NsdManager.
 dependencies {}
+
+/**
+ * The APK carries the web player: `npm run build` writes ../out, and this copies
+ * it into assets/web so the phone can host the UI with no network at all.
+ */
+val bundleWeb = tasks.register<Copy>("bundleWeb") {
+    from(rootProject.file("../out"))
+    into("src/main/assets/web")
+}
+
+tasks.named("preBuild") {
+    dependsOn(bundleWeb)
+}

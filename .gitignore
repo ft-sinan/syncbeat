@@ -17,4 +17,7 @@ library/
 android/.gradle/
 android/build/
 android/app/build/
+android/app/src/main/assets/web/
 *.apk
+build.log
+smoke.log

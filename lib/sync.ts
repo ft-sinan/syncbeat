@@ -126,6 +126,15 @@ export class SyncClient {
       return;
     }
 
+    // The Android app serves the player from inside the phone and has no
+    // WebSocket endpoint; its pages say so, so skip the socket entirely.
+    const flag = (window as Window & { __SYNCBEAT_TRANSPORT__?: string }).__SYNCBEAT_TRANSPORT__;
+    if (flag === "http" && !this.http) {
+      this.http = true;
+      void this.httpHello();
+      return;
+    }
+
     this.status = "connecting";
     this.emit();
 
