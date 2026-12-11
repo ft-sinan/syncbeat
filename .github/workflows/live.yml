@@ -1,0 +1,74 @@
+name: live apk
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'live/**'
+      - '.github/workflows/live.yml'
+  pull_request:
+    paths:
+      - 'live/**'
+      - '.github/workflows/live.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Keep the debug keystore between runs so every APK carries the same
+      # signature and installs over the previous build.
+      - name: Debug keystore cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.android
+          key: syncbeat-debug-keystore-v1
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Compile the engine
+        working-directory: live
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace assembleRelease 2>&1 | tee /tmp/gradle.log
+
+      - name: Mirror build errors into annotations
+        if: failure()
+        run: python3 .github/scripts/annotate_build.py /tmp/gradle.log live
+
+      - name: Report
+        working-directory: live
+        run: |
+          set -e
+          apk=$(find app/build/outputs/apk -name '*.apk' | head -n 1)
+          echo "apk: $apk"
+          ls -l "$apk"
+          sha256sum "$apk"
+          echo "### SyncBeat live APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- file: \`$apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- bytes: $(stat -c%s "$apk")" >> "$GITHUB_STEP_SUMMARY"
+          echo "- sha256: \`$(sha256sum "$apk" | cut -d' ' -f1)\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: syncbeat-live-apk
+          path: live/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error

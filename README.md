@@ -39,6 +39,14 @@ The server prints the addresses to open on other devices at boot:
 
 ---
 
+## Native engine (`live/`)
+
+`live/` holds the next generation, `app.syncbeat.live`: a Kotlin engine that decodes local files on
+the host phone and streams timestamped 20 ms PCM chunks to every speaker over TCP, with NTP-style
+clock sync, a 400 ms jitter buffer, QR/NSD join and a self-hosted APK download page. See
+[`live/README.md`](live/README.md). The web player and the WebView APK described above still work
+and are unchanged.
+
 ## The Android app
 
 `android/` is the whole product on a phone, not a thin client: the APK bundles this repo's web player
