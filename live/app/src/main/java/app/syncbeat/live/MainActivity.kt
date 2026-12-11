@@ -49,6 +49,9 @@ class MainActivity : Activity() {
     private var seekDragging = false
     private var target: JoinTarget? = null
     private var clientRendered = false
+    private var libraryTab = "songs"
+    private var libraryBox: LinearLayout? = null
+    private var playerBar: TextView? = null
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -67,6 +70,20 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { isFillViewport = true }
         scroll.addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        playerBar = TextView(this).apply {
+            text = "Not connected"
+            setTextColor(GREEN)
+            textSize = 12f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(14))
+        }
+        root.addView(
+            playerBar,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
         setContentView(root)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -138,11 +155,13 @@ class MainActivity : Activity() {
         seekLabel = null
         seekDragging = false
         clientRendered = false
+        libraryBox = null
         body.removeAllViews()
         when (next) {
             "host" -> renderHost()
             "client" -> renderClient()
             "join" -> renderJoin()
+            "library" -> renderLibrary()
             "qr" -> renderQr()
             else -> renderHome()
         }
@@ -150,13 +169,42 @@ class MainActivity : Activity() {
     }
 
     private fun renderHome() {
-        body.addView(heading("SyncBeat"))
+        body.addView(heading("Select your Source"))
         errorLine()?.let { body.addView(it) }
-        body.addView(caption("One phone hosts the music. Every other phone plays the same song at the same moment, over its hotspot. No internet, no accounts, no limits."))
-        body.addView(primary("Host this phone") { pickSongs() })
-        body.addView(secondary("Join a session") { show("join") })
-        body.addView(divider())
-        body.addView(caption(queueSummary()))
+
+        body.addView(sectionTitle("My Music"))
+        body.addView(
+            row(
+                "Last Playlist",
+                if (tracks.isEmpty()) "No songs in the queue yet — pick some" else queueSummary()
+            ) {
+                if (tracks.isEmpty()) pickSongs() else startHostingQueue()
+            }
+        )
+        body.addView(row("Internal Memory", "Open the media library") { show("library") })
+        body.addView(row("Network Devices", "DLNA/UPnP server — not supported yet") {
+            Toast.makeText(this, "DLNA is not in this build", Toast.LENGTH_SHORT).show()
+        })
+        body.addView(row("HTTP Stream", "Custom URL — not supported yet") {
+            Toast.makeText(this, "Streaming a URL is not in this build", Toast.LENGTH_SHORT).show()
+        })
+
+        body.addView(sectionTitle("Online Radio"))
+        body.addView(row("Radio", "Offline only: this build plays your own files") {
+            Toast.makeText(this, "No internet playback in this build", Toast.LENGTH_SHORT).show()
+        })
+
+        body.addView(sectionTitle("Other Sources"))
+        body.addView(row("SMB, cloud, podcasts", "Not in this build") {
+            Toast.makeText(this, "Not in this build", Toast.LENGTH_SHORT).show()
+        })
+
+        body.addView(sectionTitle("Speaker Mode"))
+        body.addView(row("Connect to Player", "Join the host phone on this Wi-Fi or hotspot") {
+            show("join")
+        })
+
+        body.addView(spacer(16))
         if (tracks.isNotEmpty()) {
             body.addView(secondary("Clear the queue") {
                 tracks = mutableListOf()
@@ -164,9 +212,160 @@ class MainActivity : Activity() {
                 show("home")
             })
         }
-        body.addView(spacer(18))
-        body.addView(caption("Tip: turn on the hotspot on this phone before hosting. Guests join that Wi-Fi, then tap Join or scan the QR."))
-        body.addView(caption("Version ${Live.versionName(this)} · everything stays on this network."))
+        body.addView(caption("Version ${Live.versionName(this)} · everything stays on this network. Turn on the hotspot on this phone before hosting."))
+    }
+
+    /* --------------------------------------------------------------- library */
+
+    private fun renderLibrary() {
+        body.addView(heading("Internal Memory"))
+        val permission = Library.permission()
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            body.addView(caption("SyncBeat reads the audio on this phone to list it. The files never leave the device."))
+            body.addView(primary("Allow access to audio") {
+                requestPermissions(arrayOf(permission), REQUEST_MEDIA)
+            })
+            body.addView(secondary("Back") { show("home") })
+            return
+        }
+
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabs.addView(smallTab("SONGS", libraryTab == "songs") { libraryTab = "songs"; show("library") })
+        tabs.addView(smallTab("ALBUMS", libraryTab == "albums") { libraryTab = "albums"; show("library") })
+        tabs.addView(smallTab("ARTISTS", libraryTab == "artists") { libraryTab = "artists"; show("library") })
+        tabs.addView(smallTab("FOLD", libraryTab == "folders") { libraryTab = "folders"; show("library") })
+        tabs.addView(smallTab("PLAYLISTS", libraryTab == "playlists") { libraryTab = "playlists"; show("library") })
+        body.addView(tabs)
+
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        libraryBox = box
+        body.addView(box)
+
+        body.addView(spacer(12))
+        body.addView(secondary("Add files with the file picker") { pickSongs() })
+        body.addView(secondary("Back") { show("home") })
+        loadLibrary()
+    }
+
+    private fun loadLibrary() {
+        val box = libraryBox ?: return
+        box.removeAllViews()
+        box.addView(caption("Reading the media library…"))
+        val tab = libraryTab
+        Thread({
+            val items = try {
+                libraryItems(tab)
+            } catch (error: Throwable) {
+                emptyList<LibraryRow>()
+            }
+            handler.post {
+                if (screen == "library" && libraryTab == tab) renderLibraryItems(box, items)
+            }
+        }, "syncbeat-library").start()
+    }
+
+    private fun libraryItems(tab: String): List<LibraryRow> {
+        if (tab != "playlists") return Library.rows(this, tab)
+
+        val items = mutableListOf<LibraryRow>()
+        val queued = tracks.map { track ->
+            LibrarySong(track.uri, track.title, "", "", track.durationMs, "", 0L)
+        }
+        items.add(
+            LibraryRow(
+                "Last Playlist",
+                "${queued.size} songs · the queue as it stands",
+                queued,
+                "queue"
+            )
+        )
+        val recent = Library.recent(this, 100)
+        items.add(
+            LibraryRow("Last added", "${recent.size} songs · newest files on this phone", recent)
+        )
+        items.add(
+            LibraryRow(
+                "Import an .m3u playlist",
+                "Pick a playlist file from storage",
+                emptyList(),
+                "import"
+            )
+        )
+        return items
+    }
+
+    private fun renderLibraryItems(box: LinearLayout, items: List<LibraryRow>) {
+        box.removeAllViews()
+        if (items.isEmpty()) {
+            box.addView(caption("Nothing here yet. Copy music onto this phone, or use the file picker below."))
+            return
+        }
+        box.addView(caption("${items.size} entries · tap one to queue it"))
+        for (item in items) {
+            box.addView(row(item.title, item.subtitle) {
+                when (item.action) {
+                    "queue" -> startHostingQueue()
+                    "import" -> pickPlaylist()
+                    else -> queueSongs(item.songs)
+                }
+            })
+        }
+    }
+
+    private fun queueSongs(songs: List<LibrarySong>) {
+        if (songs.isEmpty()) return
+        var added = 0
+        for (song in songs) {
+            if (tracks.any { it.uri == song.uri }) continue
+            tracks.add(Track(song.uri, song.title, song.durationMs))
+            added += 1
+        }
+        Tracks.save(this, tracks)
+        Toast.makeText(
+            this,
+            if (added == 0) "Already in the queue" else "Queued $added songs",
+            Toast.LENGTH_SHORT
+        ).show()
+        if (Live.host != null) {
+            restartHostIfNeeded()
+            show("host")
+        } else {
+            LiveService.host(this)
+            show("host")
+        }
+    }
+
+    private fun startHostingQueue() {
+        if (tracks.isEmpty()) {
+            pickSongs()
+            return
+        }
+        LiveService.host(this)
+        show("host")
+    }
+
+    private fun pickPlaylist() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf(
+                    "audio/x-mpegurl",
+                    "audio/mpegurl",
+                    "application/vnd.apple.mpegurl",
+                    "audio/x-m3u",
+                    "text/plain",
+                    "application/octet-stream"
+                )
+            )
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, REQUEST_PLAYLIST)
+        } catch (error: Throwable) {
+            Toast.makeText(this, "No file picker available", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun renderHost() {
@@ -577,7 +776,28 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PICK || resultCode != RESULT_OK || data == null) return
+        if (resultCode != RESULT_OK || data == null) return
+
+        if (requestCode == REQUEST_PLAYLIST) {
+            val playlist = data.data ?: return
+            Thread({
+                val songs = Library.importPlaylist(this, playlist)
+                handler.post {
+                    if (songs.isEmpty()) {
+                        Toast.makeText(
+                            this,
+                            "No entries from that playlist matched this phone's library",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        queueSongs(songs)
+                    }
+                }
+            }, "syncbeat-m3u").start()
+            return
+        }
+
+        if (requestCode != REQUEST_PICK) return
 
         val additions = mutableListOf<Track>()
         val clip = data.clipData
@@ -635,6 +855,14 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MEDIA) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                show("library")
+            } else {
+                Toast.makeText(this, "Without audio access the library stays empty, but you can still use the file picker", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (requestCode == REQUEST_CAMERA) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                 startScan()
@@ -649,6 +877,7 @@ class MainActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             val snapshot = Live.snapshot
+            updatePlayerBar()
             when (screen) {
                 "host" -> renderHostState(snapshot)
                 "client" -> {
@@ -716,6 +945,63 @@ class MainActivity : Activity() {
 
     private fun queueSummary(): String =
         if (tracks.isEmpty()) "No songs in the queue yet." else "${tracks.size} song${if (tracks.size == 1) "" else "s"} in the queue."
+
+    private fun updatePlayerBar() {
+        val bar = playerBar ?: return
+        val snapshot = Live.snapshot
+        bar.text = when {
+            Live.host != null -> "● Hosting · ${snapshot.clients + 1} phones · " +
+                (if (snapshot.playing) snapshot.title.ifEmpty { "playing" } else "paused")
+
+            Live.client != null -> "● Speaker · " + snapshot.status.ifEmpty { "connected" } +
+                " · ${format(snapshot.offsetMs)} ms"
+
+            else -> "○ Not connected"
+        }
+    }
+
+    private fun row(title: String, subtitle: String, action: () -> Unit): LinearLayout {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(0, dp(10), 0, dp(10))
+            setOnClickListener { action() }
+        }
+        container.addView(TextView(this).apply {
+            text = title
+            setTextColor(TEXT)
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        })
+        container.addView(TextView(this).apply {
+            text = subtitle
+            setTextColor(MID)
+            textSize = 12f
+            setPadding(0, dp(2), 0, 0)
+        })
+        container.addView(View(this).apply {
+            setBackgroundColor(CARD)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1)
+            ).also { it.topMargin = dp(10) }
+        })
+        return container
+    }
+
+    private fun smallTab(value: String, active: Boolean, action: () -> Unit): Button = Button(this).apply {
+        text = value
+        textSize = 10f
+        isAllCaps = true
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(2), 0, dp(2), 0)
+        setTextColor(if (active) Color.parseColor("#04120c") else MID)
+        backgroundTintList = ColorStateList.valueOf(if (active) GREEN else CARD)
+        setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    }
 
     private fun heading(value: String): TextView = TextView(this).apply {
         text = value
@@ -909,6 +1195,8 @@ class MainActivity : Activity() {
         private const val REQUEST_PICK = 11
         private const val REQUEST_CAMERA = 12
         private const val REQUEST_NOTIFY = 13
+        private const val REQUEST_MEDIA = 14
+        private const val REQUEST_PLAYLIST = 15
 
         private val BG = Color.parseColor("#07090d")
         private val CARD = Color.parseColor("#151a24")
