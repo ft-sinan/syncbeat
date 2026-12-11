@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": ".smoke",
+    "rootDir": ".",
+    "jsx": "react-jsx",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "incremental": false,
+    "plugins": []
+  },
+  "include": ["components/**/*.tsx", "lib/**/*.ts"],
+  "exclude": ["node_modules", ".next"]
+}
