@@ -71,6 +71,24 @@ QR contents: `syncbeat://join?ip=<ip>&port=45454&session=<token>&v=1` (error cor
 The session token is random per session and enforced by the host, so a phone on the same Wi-Fi
 cannot quietly take over a session it was not invited to.
 
+## Two-phone check (the only test that counts)
+
+1. Install `syncbeat-live.apk` on both phones (release `live-latest`, the QR page, or the CI artifact).
+2. Phone A: hotspot on → SyncBeat → **Host this phone** → pick 2–3 songs → play.
+3. Phone B: join A's hotspot → SyncBeat → **Join a session** → tap the host that NSD found.
+   If the list stays empty, use **Scan the host's QR** or type the address from the QR screen
+   (`192.168.43.1:45454#SESSION`).
+4. Put both phones on the floor a metre apart, same volume, and play something with sharp transients
+   (drums, clicks). They should sound like one source, not an echo.
+5. On B, watch `clock … ms / ping … ms` on the speaker screen: ping should read 1–10 ms on a hotspot,
+   and the clock offset should stop jumping after a few seconds.
+6. Pause, skip and seek from **either** phone; both should react within ~half a second.
+7. Add a Bluetooth speaker on B and raise its delay slider until it lines up with A.
+
+What to report back: the ping number B shows, whether the drift is a constant offset (fix with the
+slider) or a slow wander (clock sync problem), and whether audio ever stutters with more than two
+speakers — that last one is the raw-PCM bandwidth question.
+
 ## Building
 
 CI builds it (`.github/workflows/live.yml` → `syncbeat-live-apk` artifact) on every push that

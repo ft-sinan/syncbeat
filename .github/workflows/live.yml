@@ -70,6 +70,13 @@ jobs:
           echo "- bytes: $(stat -c%s "$apk")" >> "$GITHUB_STEP_SUMMARY"
           echo "- sha256: \`$(sha256sum "$apk" | cut -d' ' -f1)\`" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: APK badging
+        if: success()
+        run: |
+          apk=$(find live/app/build/outputs/apk -name '*.apk' | head -n 1)
+          (aapt2 dump badging "$apk" || aapt dump badging "$apk") > /tmp/badging.txt 2>&1 || true
+          python3 .github/scripts/annotate_text.py /tmp/badging.txt badging
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
