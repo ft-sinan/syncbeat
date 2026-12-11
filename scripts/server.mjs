@@ -531,6 +531,10 @@ async function handleApi(req, res, url) {
     return json(res, 200, { ok: true, state: stateSnapshot(false), devices: deviceList() });
   }
 
+  if (path === "/api/network" && req.method === "GET") {
+    return json(res, 200, { port: PORT, interfaces: networkInfo() });
+  }
+
   if (path === "/api/health" && req.method === "GET") {
     return json(res, 200, { ok: true, tracks: tracks.length, devices: devices.size, appleTouch: false });
   }
@@ -701,6 +705,28 @@ if (DEV) {
   console.warn("! No static build found. Run `npm run build` first, or use --dev.");
 }
 
+/** Every address a speaker could use to reach this machine. */
+function networkInfo() {
+  const list = [];
+  for (const [name, entries] of Object.entries(networkInterfaces())) {
+    for (const entry of entries ?? []) {
+      if (entry.family !== "IPv4" || entry.internal) continue;
+      const address = entry.address;
+      // Android hotspots hand out 192.168.43.x, iPhones 172.20.10.x.
+      const hotspot = /^192\.168\.43\./.test(address) || /^172\.20\.10\./.test(address);
+      const priv =
+        hotspot ||
+        /^10\./.test(address) ||
+        /^192\.168\./.test(address) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(address);
+      list.push({ name, address, url: `http://${address}:${PORT}/`, private: priv, hotspot });
+    }
+  }
+  // Real networks first; link-local (169.254.x) last, it usually means no DHCP.
+  list.sort((a, b) => Number(b.private) - Number(a.private));
+  return list;
+}
+
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   if (url.pathname.startsWith("/api/")) {
@@ -726,14 +752,19 @@ server.on("upgrade", (req, socket, head) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  const addresses = Object.values(networkInterfaces())
-    .flat()
-    .filter((entry) => entry && entry.family === "IPv4" && !entry.internal)
-    .map((entry) => entry.address);
-
   console.log(`\n  SyncBeat ${DEV ? "(dev)" : "(static)"} → http://localhost:${PORT}`);
-  for (const address of addresses) {
-    console.log(`  Other devices on this Wi-Fi → http://${address}:${PORT}`);
+
+  const interfaces = networkInfo();
+  if (interfaces.length === 0) {
+    console.log("  No network interface found — connect to Wi-Fi or a hotspot first.");
+  } else {
+    console.log("  Speakers on the same Wi-Fi or hotspot open:");
+    for (const entry of interfaces) {
+      const kind = entry.hotspot ? "mobile hotspot" : entry.private ? "Wi-Fi" : "network";
+      console.log(`    ${entry.name.padEnd(10)} ${entry.url}  (${kind})`);
+    }
   }
-  console.log(`  Library: ${tracks.length} track${tracks.length === 1 ? "" : "s"} in ${LIB}\n`);
+
+  console.log(`  Library: ${tracks.length} track${tracks.length === 1 ? "" : "s"} in ${LIB}`);
+  console.log("  No internet required: everything above is local.\n");
 });

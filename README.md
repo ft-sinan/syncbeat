@@ -50,6 +50,33 @@ TV ─────┘   WS  ──▶   (room clock, queue, volumes)
 3. streams audio with `Range` support so seeking works on every device,
 4. runs the WebSocket sync hub on `/ws`.
 
+## Wi-Fi or mobile hotspot
+
+SyncBeat only needs a network that both devices are on — no router, no internet.
+
+**Home Wi-Fi.** Run SyncBeat on the computer or laptop, then open the printed address on the phones:
+
+```
+  Speakers on the same Wi-Fi or hotspot open:
+    wlan0       http://192.168.1.20:4173  (Wi-Fi)
+```
+
+**Mobile hotspot.** Turn the hotspot on from a phone and join it from the machine running SyncBeat;
+every other device joins the same hotspot. The server prints *every* interface it is reachable at,
+including the hotspot address itself (`192.168.43.1` on Android, `172.20.10.1` from an iPhone) when
+it is the hotspot host.
+
+In the app, **Speakers → Add a speaker** shows a QR code of the address the next device should open,
+plus a copyable row per network interface. Scan it with a phone camera and that phone is a speaker.
+
+Two notes that save time on hotspots:
+
+- Some hotspots isolate clients from each other. If a device cannot reach the address, turn off
+  client isolation, or run SyncBeat on the phone that owns the hotspot.
+- Over plain `http://` on a LAN the service worker does not register (browsers only allow it on
+  secure origins), so "install to home screen" caching is skipped. Playback and sync are unaffected.
+- If the phone asks to allow local network access, allow it.
+
 ### Sync protocol
 
 ```jsonc
@@ -100,7 +127,7 @@ and probes the real duration), so the server never has to decode audio.
 | `lib/metadata.ts`   | ID3v2 reader, filename fallback, duration probe                            |
 | `lib/demoAudio.ts`  | Renders a real WAV demo track offline, for testing sync on two tabs        |
 | `lib/covers.ts`     | Deterministic generative cover art per track (no image files needed)       |
-| `components/`       | `AppShell`, `PlayerView`, `LibraryView`, `SpeakersView`                    |
+| `components/`       | `AppShell`, `PlayerView`, `LibraryView`, `SpeakersView`, `JoinPanel` (QR)  |
 | `public/sw.js`      | Offline shell cache — never caches `/api/*` or `/ws`                       |
 
 ## Differences from SoundSeeder

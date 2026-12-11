@@ -199,7 +199,7 @@ check(
     onDeviceVolume: noop,
     onSleep: noop,
   }),
-  ["Group is locked", "Pixel 7", "Living room TV", "Add a speaker", "192.168.1.20:3000", "remote control"],
+  ["Group is locked", "Pixel 7", "Living room TV", "Add a speaker", "192.168.1.20:3000", "remote control", "Scan to join", "<svg"],
 );
 check(
   "SpeakersView (offline)",
@@ -368,6 +368,15 @@ async function runtime() {
     const list = await (await fetch(`http://127.0.0.1:${port}/api/tracks`)).json();
     if (!list.tracks.some((item) => item.id === saved.id)) fail("uploaded track missing from /api/tracks");
     else console.log(`  ok  library lists ${list.tracks.length} track(s)`);
+
+    const network = await (await fetch(`http://127.0.0.1:${port}/api/network`)).json();
+    if (!Array.isArray(network.interfaces) || network.port !== port) {
+      fail(`network info (${JSON.stringify(network).slice(0, 120)})`);
+    } else if (!network.interfaces.every((entry) => entry.url.startsWith("http://") && entry.name)) {
+      fail("network info is missing interface names or urls");
+    } else {
+      console.log(`  ok  /api/network lists ${network.interfaces.length} join address(es)`);
+    }
 
     const ranged = await fetch(`http://127.0.0.1:${port}/api/audio/${saved.id}`, {
       headers: { range: "bytes=0-3" },

@@ -112,8 +112,8 @@ export function PlayerView({
           </div>
           <h1>Nothing playing yet</h1>
           <p>
-            Add songs from your device, then every phone, tablet and laptop on this Wi-Fi plays them
-            in perfect sync.
+            Add songs from your device, then every phone, tablet and laptop on this Wi-Fi or hotspot
+            plays them in perfect sync.
           </p>
           <div className="empty-actions">
             <button type="button" className="btn btn--primary" onClick={onBrowseLibrary}>

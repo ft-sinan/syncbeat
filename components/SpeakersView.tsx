@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { IconCheck, IconCopy, IconMute, IconSpeaker, IconVolume, IconWifi } from "./Icons";
+import { IconMute, IconSpeaker, IconVolume, IconWifi } from "./Icons";
+import { JoinPanel } from "./JoinPanel";
 import { formatClock } from "@/lib/format";
 import type { Device, RoomState, SyncStatus } from "@/lib/types";
 
@@ -44,23 +45,8 @@ export function SpeakersView({
   onSleep,
 }: SpeakersViewProps) {
   const [name, setName] = useState(myName);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => setName(myName), [myName]);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1800);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(joinUrl);
-      setCopied(true);
-    } catch {
-      window.prompt("Open this address on your other devices:", joinUrl);
-    }
-  };
 
   const q = quality(pendingMs);
   const online = status === "online";
@@ -179,20 +165,17 @@ export function SpeakersView({
             </h2>
           </header>
           <p className="muted">
-            Open this address in the browser of any phone, tablet, laptop or Raspberry Pi on the same
-            Wi-Fi. It becomes another speaker in the group — no app store, no account, no internet.
+            Open the player on any phone, tablet, laptop or Raspberry Pi that shares this network —
+            home Wi-Fi or the phone&rsquo;s own hotspot. It becomes another speaker: no app store, no
+            account, no internet.
           </p>
-          <div className="join-url">
-            <code>{joinUrl}</code>
-            <button type="button" className="btn btn--primary btn--sm" onClick={copyLink}>
-              {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
+
+          <JoinPanel joinUrl={joinUrl} />
+
           <ol className="join-steps">
-            <li>Connect the device to this Wi-Fi network.</li>
-            <li>Open the address above in its browser.</li>
-            <li>It joins the group automatically and follows the host clock.</li>
+            <li>Put both devices on the same Wi-Fi, or turn on the phone&rsquo;s hotspot and join it.</li>
+            <li>Scan the code (or open one of the addresses) on the second device.</li>
+            <li>It joins the group automatically and follows this machine&rsquo;s clock.</li>
           </ol>
 
           <div className="sleep-quick">
