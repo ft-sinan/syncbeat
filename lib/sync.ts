@@ -299,7 +299,10 @@ export class SyncClient {
   private async httpPoll() {
     const started = Date.now();
     try {
-      const response = await fetch("/api/state", { cache: "no-store" });
+      // The device id keeps this speaker alive in the room while polling.
+      const response = await fetch(`/api/state?deviceId=${encodeURIComponent(this.identity.id)}`, {
+        cache: "no-store",
+      });
       if (!response.ok) throw new Error(`poll failed (${response.status})`);
       const data = (await response.json()) as {
         state?: RoomState;
