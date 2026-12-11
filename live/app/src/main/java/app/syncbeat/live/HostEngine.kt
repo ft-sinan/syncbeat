@@ -192,7 +192,14 @@ class HostEngine(
             val reader = PayloadReader(message.second)
             val token = reader.text()
             val name = reader.text()
-            reader.int()
+            val version = reader.int()
+
+            if (version != Proto.VERSION) {
+                val out = DataOutputStream(BufferedOutputStream(client.getOutputStream()))
+                writeFrame(out, Proto.S_REJECT, Payload().text("Update SyncBeat on this phone").build())
+                client.close()
+                return
+            }
 
             if (token != sessionToken) {
                 val out = DataOutputStream(BufferedOutputStream(client.getOutputStream()))

@@ -42,6 +42,11 @@ class MainActivity : Activity() {
     private var queueBox: LinearLayout? = null
     private var peerBox: LinearLayout? = null
     private var ipField: EditText? = null
+    private var qrTab = "join"
+    private var qrContent: LinearLayout? = null
+    private var seekBar: SeekBar? = null
+    private var seekLabel: TextView? = null
+    private var seekDragging = false
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -126,6 +131,10 @@ class MainActivity : Activity() {
         queueBox = null
         peerBox = null
         ipField = null
+        qrContent = null
+        seekBar = null
+        seekLabel = null
+        seekDragging = false
         body.removeAllViews()
         when (next) {
             "host" -> renderHost()
@@ -171,6 +180,32 @@ class MainActivity : Activity() {
             onToggle = { Live.host?.toggle() },
             onNext = { Live.host?.next() }
         ))
+
+        body.addView(spacer(6))
+        seekLabel = label("0:00", 12f, MID).also { body.addView(it) }
+        val bar = SeekBar(this).apply { max = 1000 }
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val duration = Live.snapshot.durationMs
+                if (duration > 0) {
+                    seekLabel?.text = "${time(duration * progress / 1000)} / ${time(duration)}"
+                }
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {
+                seekDragging = true
+            }
+
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                seekDragging = false
+                val duration = Live.snapshot.durationMs
+                val target = if (duration > 0) duration * (sb?.progress ?: 0) / 1000 else 0L
+                Live.host?.seekTo(target)
+            }
+        })
+        seekBar = bar
+        body.addView(bar)
 
         body.addView(spacer(8))
         body.addView(label("This phone's delay (for Bluetooth speakers)", 12f, MID))
@@ -378,12 +413,55 @@ class MainActivity : Activity() {
 
         val address = Live.localAddress()
         val link = Qr.joinLink(address, host.port, host.sessionToken)
+        server.joinLink = link
         Live.snapshot = Live.snapshot.copy(joinUrl = link, shareUrl = server.downloadUrl)
 
-        body.addView(heading("Join"))
-        body.addView(caption("Point a phone's camera at this code, or open SyncBeat and tap Join → Scan."))
+        body.addView(heading("Share the session"))
 
-        val bitmap = Qr.bitmap(link, 720)
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        tabs.addView(tab("Join", qrTab == "join") {
+            qrTab = "join"
+            renderQrBody()
+        })
+        tabs.addView(tab("Get the app", qrTab == "app") {
+            qrTab = "app"
+            renderQrBody()
+        })
+        body.addView(tabs)
+
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        qrContent = content
+        body.addView(content)
+        renderQrBody()
+
+        body.addView(spacer(16))
+        body.addView(secondary("Share the APK with the share sheet") { shareApk() })
+        body.addView(secondary("Done") { show("host") })
+        body.addView(caption("Version ${server.version} · the download page closes when this screen does."))
+    }
+
+    private fun renderQrBody() {
+        val content = qrContent ?: return
+        content.removeAllViews()
+        val server = shareServer
+        val join = Live.snapshot.joinUrl
+        val download = server?.downloadUrl.orEmpty()
+        val text = if (qrTab == "app") download else join
+
+        content.addView(
+            caption(
+                if (qrTab == "app") {
+                    "Scan this with the guest's camera — it opens the installer page in their browser."
+                } else {
+                    "Scan this inside SyncBeat: Join → Scan the host's QR. The camera app works too, it opens SyncBeat."
+                }
+            )
+        )
+
+        val bitmap = if (text.isEmpty()) null else Qr.bitmap(text, 720)
         if (bitmap != null) {
             val image = ImageView(this).apply {
                 setImageBitmap(bitmap)
@@ -391,25 +469,42 @@ class MainActivity : Activity() {
                 setPadding(dp(10), dp(10), dp(10), dp(10))
             }
             val wrap = FrameLayout(this)
-            wrap.addView(image, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-            body.addView(spacer(10))
-            body.addView(wrap)
+            wrap.addView(
+                image,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            content.addView(wrap)
         } else {
-            body.addView(caption("Could not draw the QR code — use the address below."))
+            content.addView(caption("Could not draw the QR code — use the address below."))
         }
 
-        body.addView(spacer(10))
-        body.addView(code(link))
+        content.addView(code(text.ifEmpty { "Starting the server…" }))
 
-        body.addView(spacer(18))
-        body.addView(sectionTitle("No app yet?"))
-        body.addView(caption("This phone also serves its own installer over the hotspot:"))
-        body.addView(code(server.downloadUrl.ifEmpty { "http://${address}:${Proto.SHARE_PORT}/app.apk" }))
-        body.addView(caption("Open that address in the guest's browser, install the APK, allow 'Install unknown apps' when Android asks, then join. Version ${server.version}."))
+        if (qrTab == "app") {
+            content.addView(
+                caption(
+                    "Install the APK, allow 'Install unknown apps' for the guest's browser, then open " +
+                        "SyncBeat and tap Join. Version ${server?.version ?: Live.versionName(this)}."
+                )
+            )
+        } else {
+            content.addView(caption("Session ${Live.sessionToken}. Guest phones need this code or the address."))
+        }
+    }
 
-        body.addView(spacer(10))
-        body.addView(secondary("Share the APK with the share sheet") { shareApk() })
-        body.addView(secondary("Done") { show("host") })
+    private fun tab(value: String, active: Boolean, action: () -> Unit): Button = Button(this).apply {
+        text = value
+        textSize = 14f
+        isAllCaps = false
+        setTextColor(if (active) Color.parseColor("#04120c") else TEXT)
+        backgroundTintList = ColorStateList.valueOf(if (active) GREEN else CARD)
+        setOnClickListener { action() }
+        val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        params.marginEnd = dp(8)
+        layoutParams = params
     }
 
     private fun shareApk() {
@@ -526,6 +621,17 @@ class MainActivity : Activity() {
     }
 
     private fun renderHostState(snapshot: Snapshot) {
+        val bar = seekBar
+        if (bar != null && !seekDragging) {
+            val duration = snapshot.durationMs
+            if (duration > 0) {
+                bar.progress = ((snapshot.positionMs * 1000) / duration).toInt().coerceIn(0, 1000)
+                seekLabel?.text = "${time(snapshot.positionMs)} / ${time(duration)}"
+            } else {
+                bar.progress = 0
+                seekLabel?.text = "0:00"
+            }
+        }
         statusLabel?.text = when {
             Live.host == null -> "Stopped"
             snapshot.error.isNotEmpty() -> snapshot.error

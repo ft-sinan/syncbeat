@@ -21,6 +21,10 @@ class ShareServer(private val context: Context, private val port: Int = Proto.SH
 
     private var serverSocket: ServerSocket? = null
 
+    /** Set by the QR screen so the web page can show the same code. */
+    @Volatile
+    var joinLink: String = ""
+
     @Volatile
     private var running = false
 
@@ -83,6 +87,7 @@ class ShareServer(private val context: Context, private val port: Int = Proto.SH
             when {
                 path == "/" || path == "/index.html" -> sendPage(output)
                 path == "/app.apk" || path == "/syncbeat.apk" -> sendApk(output)
+                path == "/qr.png" -> sendQr(output)
                 path == "/version" -> sendText(output, version, "text/plain; charset=utf-8")
                 else -> sendText(output, "Not found", "text/plain; charset=utf-8", 404)
             }
@@ -118,6 +123,27 @@ class ShareServer(private val context: Context, private val port: Int = Proto.SH
         }
     }
 
+    private fun sendQr(output: OutputStream) {
+        val content = joinLink.ifEmpty { downloadUrl }
+        val bitmap = if (content.isEmpty()) null else Qr.bitmap(content, 640)
+        if (bitmap == null) {
+            sendText(output, "No QR code", "text/plain; charset=utf-8", 500)
+            return
+        }
+        val buffer = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, buffer)
+        val bytes = buffer.toByteArray()
+        val header = buildString {
+            append("HTTP/1.1 200 OK\r\n")
+            append("Content-Type: image/png\r\n")
+            append("Content-Length: " + bytes.size + "\r\n")
+            append("Cache-Control: no-store\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(header.toByteArray())
+        output.write(bytes)
+    }
+
     private fun sendPage(output: OutputStream) {
         val html = """
             <!doctype html>
@@ -139,6 +165,9 @@ class ShareServer(private val context: Context, private val port: Int = Proto.SH
               <h1>SyncBeat</h1>
               <p>Version ${escape(version)} &middot; same Wi-Fi as this phone.<br>
                  Download, install, then open it and tap <b>Join</b>.</p>
+              <img src="/qr.png" alt="Join QR" width="220" height="220"
+                   style="background:#fff;padding:8px;border-radius:12px">
+              <p>Already installed? Scan this with the app: <b>Join → Scan the host's QR</b>.</p>
               <a class="btn" href="/app.apk">Download SyncBeat.apk</a>
               <p><code>${escape(downloadUrl)}</code></p>
               <small>If Android asks, allow "Install unknown apps" for this browser.</small>
