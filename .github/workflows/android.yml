@@ -68,11 +68,12 @@ jobs:
             echo "| size | $(du -h "$APK" | cut -f1) |"
             echo ""
             echo '```'
-            unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.dex|resources.arsc|assets/web/index.html"
+            unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.dex|resources.arsc|assets/web.zip"
             echo
             echo "bundled web app:"
-            unzip -l "$APK" | awk '/assets\/web\// { n++; s+=$1 } END { printf "  %d files, %d KB\n", n, s/1024 }'
-            unzip -l "$APK" | awk '{print $4}' | grep -E "assets/web/_next/static/(chunks|css)/" | head -4
+            unzip -p "$APK" assets/web.zip > /tmp/web.zip
+            ls -lh /tmp/web.zip
+            echo "  $(unzip -l /tmp/web.zip | tail -1)"
             echo
             "$BT/aapt" dump badging "$APK" | grep -E "^package:|launchable-activity:|sdkVersion|targetSdkVersion"
             echo
@@ -82,6 +83,15 @@ jobs:
             echo '```'
           } | tee ../apk-notes.md
           ls -lh "$APK"
+
+          # A loose asset bundle would install fine and then show a blank page,
+          # so refuse to publish one.
+          COUNT=$(unzip -l /tmp/web.zip | grep -c "_next/")
+          echo "web bundle contains $COUNT files under _next/"
+          if [ "$COUNT" -lt 8 ]; then
+            echo "::error::the web player is missing from the APK"
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

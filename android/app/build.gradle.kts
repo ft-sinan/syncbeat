@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.bundling.Zip
+
 plugins {
     id("com.android.application")
 }
@@ -32,16 +34,18 @@ android {
     }
 }
 
-// No libraries: the whole speaker client is framework WebView + NsdManager.
+// No libraries: the whole app is framework WebView + NSD + sockets.
 dependencies {}
 
 /**
- * The APK carries the web player: `npm run build` writes ../out, and this copies
- * it into assets/web so the phone can host the UI with no network at all.
+ * The APK carries the web player. `npm run build` writes ../out; this packs it
+ * into a single asset, because aapt rewrites asset paths and silently drops
+ * `_next/` when the files are shipped loose. SyncServer unpacks it on start.
  */
-val bundleWeb = tasks.register<Copy>("bundleWeb") {
+val bundleWeb = tasks.register<Zip>("bundleWeb") {
     from(rootProject.file("../out"))
-    into("src/main/assets/web")
+    archiveFileName.set("web.zip")
+    destinationDirectory.set(file("src/main/assets"))
 }
 
 tasks.named("preBuild") {

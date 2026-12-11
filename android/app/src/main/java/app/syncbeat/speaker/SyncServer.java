@@ -11,6 +11,8 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,6 +31,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * The whole SyncBeat server, on the phone: the bundled web app, the music
@@ -48,6 +52,7 @@ class SyncServer {
 
     private final Context context;
     private final AssetManager assets;
+    private final File webRoot;
     final Library library;
     final Room room;
 
@@ -61,8 +66,77 @@ class SyncServer {
     SyncServer(Context context) {
         this.context = context.getApplicationContext();
         this.assets = context.getAssets();
+        this.webRoot = new File(context.getFilesDir(), "web");
         this.library = new Library(new File(context.getFilesDir(), "library"));
         this.room = new Room(library);
+        unpackWeb();
+    }
+
+    /**
+     * The web player ships as one zip asset (aapt rewrites asset names, which
+     * silently drops `_next`), so it is unpacked to app storage on every start
+     * and served from there. Cheap: the bundle is well under a megabyte.
+     */
+    private void unpackWeb() {
+        deleteTree(webRoot);
+        if (!webRoot.mkdirs() && !webRoot.isDirectory()) {
+            Log.w(TAG, "could not create " + webRoot);
+            return;
+        }
+        ZipInputStream zip = null;
+        try {
+            zip = new ZipInputStream(new BufferedInputStream(assets.open("web.zip"), 16 * 1024));
+            ZipEntry entry;
+            byte[] buffer = new byte[32 * 1024];
+            while ((entry = zip.getNextEntry()) != null) {
+                File target = new File(webRoot, entry.getName());
+                if (entry.isDirectory()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    target.mkdirs();
+                    continue;
+                }
+                File parent = target.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    parent.mkdirs();
+                }
+                FileOutputStream out = new FileOutputStream(target);
+                try {
+                    int read;
+                    while ((read = zip.read(buffer)) > 0) {
+                        out.write(buffer, 0, read);
+                    }
+                } finally {
+                    out.close();
+                }
+                zip.closeEntry();
+            }
+            Log.i(TAG, "web player unpacked to " + webRoot);
+        } catch (Exception error) {
+            Log.w(TAG, "could not unpack the web player", error);
+        } finally {
+            if (zip != null) {
+                try {
+                    zip.close();
+                } catch (IOException ignored) {
+                    // nothing to do
+                }
+            }
+        }
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                deleteTree(child);
+            }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
     }
 
     int port() {
@@ -514,21 +588,28 @@ class SyncServer {
             return;
         }
 
-        String asset = resolve(clean);
-        if (asset == null) {
+        File file = new File(webRoot, clean);
+        if (!file.isFile()) {
+            File html = new File(webRoot, clean + ".html");
+            File index = new File(webRoot, clean + "/index.html");
+            if (html.isFile()) {
+                file = html;
+            } else if (index.isFile()) {
+                file = index;
+            } else {
+                send(out, 404, "text/plain; charset=utf-8", "Not found".getBytes("UTF-8"), null);
+                return;
+            }
+        }
+
+        String root = webRoot.getCanonicalPath();
+        if (!file.getCanonicalPath().startsWith(root)) {
             send(out, 404, "text/plain; charset=utf-8", "Not found".getBytes("UTF-8"), null);
             return;
         }
 
-        byte[] data;
-        InputStream stream = assets.open(asset);
-        try {
-            data = readFully(stream);
-        } finally {
-            stream.close();
-        }
-
-        String type = mimeOf(asset);
+        byte[] data = readFile(file);
+        String type = mimeOf(file.getName());
         if (type.startsWith("text/html")) {
             String html = new String(data, "UTF-8");
             int head = html.indexOf("</head>");
@@ -540,29 +621,17 @@ class SyncServer {
         send(out, 200, type, data, null);
     }
 
-    private String resolve(String clean) {
-        String[] candidates = {
-            "web/" + clean,
-            "web/" + clean + ".html",
-            "web/" + clean + "/index.html"
-        };
-        for (String candidate : candidates) {
-            try {
-                assets.open(candidate).close();
-                return candidate;
-            } catch (IOException missing) {
-                // try the next shape
+    private static byte[] readFile(File file) throws IOException {
+        ByteArrayOutputStream sink = new ByteArrayOutputStream((int) Math.max(1024, file.length()));
+        FileInputStream in = new FileInputStream(file);
+        try {
+            byte[] buffer = new byte[32 * 1024];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                sink.write(buffer, 0, read);
             }
-        }
-        return null;
-    }
-
-    private static byte[] readFully(InputStream in) throws IOException {
-        ByteArrayOutputStream sink = new ByteArrayOutputStream(16 * 1024);
-        byte[] buffer = new byte[16 * 1024];
-        int read;
-        while ((read = in.read(buffer)) > 0) {
-            sink.write(buffer, 0, read);
+        } finally {
+            in.close();
         }
         return sink.toByteArray();
     }
