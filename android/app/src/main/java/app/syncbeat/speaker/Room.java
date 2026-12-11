@@ -66,6 +66,14 @@ class Room {
         }
     }
 
+    synchronized String nameOf(String deviceId) {
+        return deviceId == null ? null : names.get(deviceId);
+    }
+
+    synchronized int deviceCount() {
+        return names.size();
+    }
+
     synchronized void prune() {
         long cutoff = System.currentTimeMillis() - DEVICE_TIMEOUT_MS;
         Iterator<Map.Entry<String, Long>> it = lastSeen.entrySet().iterator();

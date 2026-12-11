@@ -154,7 +154,7 @@ class SyncServer {
 
     private void handle(Socket client) {
         try {
-            client.setSoTimeout(30000);
+            client.setSoTimeout(120000);
             InputStream in = new BufferedInputStream(client.getInputStream(), 8192);
             OutputStream out = new BufferedOutputStream(client.getOutputStream(), 16384);
 
@@ -292,7 +292,7 @@ class SyncServer {
             JSONObject body = new JSONObject();
             body.put("ok", true);
             body.put("tracks", library.count());
-            body.put("devices", room.names.size());
+            body.put("devices", room.deviceCount());
             body.put("host", "android");
             sendJson(out, 200, body);
             return;
@@ -313,7 +313,7 @@ class SyncServer {
             JSONObject welcome = new JSONObject();
             JSONObject you = new JSONObject();
             you.put("id", deviceId);
-            you.put("name", room.names.get(deviceId));
+            you.put("name", room.nameOf(deviceId));
             welcome.put("you", you);
             welcome.put("devices", room.devicesJson());
             welcome.put("state", room.stateJson(false));
@@ -325,7 +325,7 @@ class SyncServer {
         if (path.equals("/api/state") && "GET".equals(method)) {
             String deviceId = queryParam(query, "deviceId");
             if (!deviceId.isEmpty()) {
-                room.note(deviceId, room.names.get(deviceId));
+                room.note(deviceId, room.nameOf(deviceId));
             }
             JSONObject body = new JSONObject();
             body.put("state", room.stateJson(false));
@@ -341,7 +341,7 @@ class SyncServer {
             if (speaker.isEmpty()) {
                 speaker = body.optString("deviceId");
             }
-            room.note(speaker, body.optString("name", room.names.get(speaker)));
+            room.note(speaker, body.optString("name", room.nameOf(speaker)));
             room.applyCommand(speaker, body);
             JSONObject response = new JSONObject();
             response.put("ok", true);
