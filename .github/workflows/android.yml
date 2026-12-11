@@ -43,15 +43,24 @@ jobs:
         working-directory: android
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          {
+            echo "| check | value |"
+            echo "| --- | --- |"
+            echo "| size | $(du -h "$APK" | cut -f1) |"
+            echo "| min / target SDK | 24 / 34 |"
+            echo ""
+            echo '```'
+            unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.dex|resources.arsc"
+            echo
+            "$BT/aapt" dump badging "$APK" | grep -E "^package:|launchable-activity:|sdkVersion|targetSdkVersion"
+            echo
+            "$BT/apksigner" verify --print-certs "$APK" | head -6
+            echo
+            sha256sum "$APK"
+            echo '```'
+          } | tee ../apk-notes.md
           ls -lh "$APK"
-          echo "--- contents"
-          unzip -l "$APK" | grep -E "AndroidManifest.xml|classes.dex|resources.arsc"
-          echo "--- badging"
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | head -6
-          echo "--- signature"
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK"
-          echo "--- sha256"
-          sha256sum "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -68,12 +77,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
+          {
+            echo "Debug-signed Android speaker client for the local SyncBeat multi-room player."
+            echo "Built from commit ${{ github.sha }}. Sideload it — this is not a Play Store build."
+            echo ""
+            echo "Install: download the APK on the phone, allow \"install unknown apps\" for your"
+            echo "browser or file manager, then open it. On first launch it looks for the SyncBeat"
+            echo "server on the same Wi-Fi or hotspot."
+            echo ""
+            cat apk-notes.md
+          } > release-notes.md
+
           if ! gh release view apk-latest >/dev/null 2>&1; then
             gh release create apk-latest \
               --title "SyncBeat speaker APK" \
-              --notes "Debug-signed Android speaker client for the local SyncBeat multi-room player. Built from ${{ github.sha }}. Sideload it; it is not a Play Store build." \
+              --notes-file release-notes.md \
               --prerelease \
               --target "${{ github.sha }}"
+          else
+            gh release edit apk-latest --notes-file release-notes.md
           fi
+
           cp "$APK" syncbeat-speaker.apk
           gh release upload apk-latest syncbeat-speaker.apk --clobber
